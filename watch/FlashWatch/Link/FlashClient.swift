@@ -166,8 +166,19 @@ struct FlashClient {
         } catch {
             throw LinkError.unreachable(url.host ?? base)
         }
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        let http = response as? HTTPURLResponse
+        let status = http?.statusCode ?? 0
         let json = JSON.parse(data)
+        // Flash answers in JSON. Anything else came from something in
+        // between, such as a tunnel's own page: never a sign-out, which
+        // would make the watch forget its key.
+        let fromFlash = (http?.value(forHTTPHeaderField: "Content-Type") ?? "")
+            .lowercased().contains("json")
+        let host = url.host ?? base
+        guard fromFlash else {
+            throw LinkError.refused(
+                "Something other than Flash answered at \(host) (\(status)). If it's a tunnel, check that it points at Flash on your computer.")
+        }
         if status == 403 {
             if key.isEmpty {
                 throw LinkError.refused("Flash turned this watch away. Check the address.")

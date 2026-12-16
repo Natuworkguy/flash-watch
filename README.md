@@ -95,6 +95,23 @@ Flash.
    watch uses whichever one answers, and goes back to the Wi-Fi when you
    are home. The same button is under **Watch** in Flash.
 
+   **A tunnel of your own** works too: any tunnel or forwarded port
+   that gives an `https` address and forwards to Flash on your computer
+   (`localhost:7433`).
+
+   1. Start your tunnel, pointed at `http://localhost:7433`.
+   2. In Flash, open **Settings**, **General**, **Network**, and type
+      the tunnel's address under **Your own public address**, like
+      `https://flash.example.com`. (Or in the terminal:
+      `/settings set general.public-address https://flash.example.com`.)
+   3. Open Flash on the watch once while you are on your Wi-Fi. It learns
+      the address within a minute, with nothing to type.
+
+   Away from home, the watch then goes through your tunnel. A watch that
+   is already paired gets in under any address with its own key; telling
+   Flash the address is what lets the watch learn it, and lets you pair
+   or open the page through it.
+
 6. **More than one computer.** A watch can be paired with several
    computers running Flash. In the watch's Settings, tap **Pair another
    computer** and type that computer's address and code. Each one is

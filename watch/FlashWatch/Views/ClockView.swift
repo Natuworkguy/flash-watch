@@ -195,6 +195,8 @@ struct RingingView: View {
                     Text("Turn the crown to mute")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                 }
             }
             .padding(.horizontal, 6)

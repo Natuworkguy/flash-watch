@@ -2,7 +2,7 @@ import SwiftUI
 import WatchKit
 
 /// Flash's timers and alarms: each counting down live with its ring, what
-/// rings at the top with Stop and Snooze. Only Flash sets them: ask it.
+/// rings at the top with Stop and Snooze. Set here or by Flash.
 struct ClockView: View {
     @EnvironmentObject private var flash: Flash
     @State private var problem: String?
@@ -20,8 +20,10 @@ struct ClockView: View {
                 ClockRow(item: item, act: act)
             }
             Section {
-                Text("Ask Flash to set one: “set a timer for 10 minutes”, “wake me at 6:45”.")
-                    .font(.footnote).foregroundStyle(.secondary)
+                NavigationLink { NewTimerView() } label: { Label("New timer", systemImage: "timer") }
+                NavigationLink { NewAlarmView() } label: { Label("New alarm", systemImage: "alarm") }
+            } footer: {
+                Text("Or ask Flash: “set a timer for 10 minutes”.")
             }
         }
         .navigationTitle("Clock")
@@ -280,5 +282,98 @@ private struct DoubleTapStops: ViewModifier {
         } else {
             content
         }
+    }
+}
+
+/// A timer set by hand: a common length in a tap, or any length with the
+/// Digital Crown. It goes to Flash, so it rings everywhere.
+struct NewTimerView: View {
+    @EnvironmentObject private var flash: Flash
+    @Environment(\.dismiss) private var dismiss
+    @State private var minutes = 5.0
+    @State private var problem: String?
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("\(Int(minutes)) min")
+                    .font(.title2.monospacedDigit().weight(.semibold))
+                    .focusable()
+                    .digitalCrownRotation($minutes, from: 1, through: 600, by: 1, sensitivity: .medium)
+                Button("Start") { start(Int(minutes)) }.tint(.orange)
+                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                    ForEach([1, 3, 5, 10, 15, 30], id: \.self) { quick in
+                        Button("\(quick) min") { start(quick) }
+                    }
+                }
+                if let problem { Text(problem).font(.footnote).foregroundStyle(.red) }
+            }
+        }
+        .navigationTitle("Timer")
+    }
+
+    private func start(_ length: Int) {
+        Task {
+            do {
+                try await flash.clockAct("timer", ["length": "\(length)m"])
+                WKInterfaceDevice.current().play(.success)
+                dismiss()
+            } catch {
+                problem = ClockSetProblem.words(error)
+                WKInterfaceDevice.current().play(.failure)
+            }
+        }
+    }
+}
+
+/// An alarm set by hand: its hour and minute, once or on weekdays.
+struct NewAlarmView: View {
+    @EnvironmentObject private var flash: Flash
+    @Environment(\.dismiss) private var dismiss
+    @State private var hour = 7
+    @State private var minute = 0
+    @State private var weekdays = false
+    @State private var problem: String?
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 4) {
+                    Picker("Hour", selection: $hour) {
+                        ForEach(0..<24, id: \.self) { Text(String(format: "%02d", $0)).tag($0) }
+                    }
+                    Picker("Minute", selection: $minute) {
+                        ForEach(0..<60, id: \.self) { Text(String(format: "%02d", $0)).tag($0) }
+                    }
+                }
+                .frame(height: 60)
+                Toggle("Weekdays", isOn: $weekdays)
+                Button("Set alarm") { save() }.tint(.orange)
+                if let problem { Text(problem).font(.footnote).foregroundStyle(.red) }
+            }
+        }
+        .navigationTitle("Alarm")
+    }
+
+    private func save() {
+        Task {
+            do {
+                try await flash.clockAct("alarm", ["at": String(format: "%02d:%02d", hour, minute),
+                                                   "days": weekdays ? "weekdays" : ""])
+                WKInterfaceDevice.current().play(.success)
+                dismiss()
+            } catch {
+                problem = ClockSetProblem.words(error)
+                WKInterfaceDevice.current().play(.failure)
+            }
+        }
+    }
+}
+
+enum ClockSetProblem {
+    /// An older Flash on the computer still says only it sets them.
+    static func words(_ error: Error) -> String {
+        let said = error.localizedDescription
+        return said.contains("Ask Flash") ? "Restart Flash on your computer so it has this, then try again." : said
     }
 }

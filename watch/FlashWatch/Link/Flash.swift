@@ -431,8 +431,8 @@ final class Flash: ObservableObject {
         take(answer)
     }
 
-    /// One of: stop, snooze, pause, resume, cancel, add_time (id, length),
-    /// on, off (id). Only Flash sets a timer or an alarm: ask it.
+    /// One of: timer (length, label), alarm (at, days, label), stop,
+    /// snooze, pause, resume, cancel, add_time (id, length), on, off (id).
     func clockAct(_ action: String, _ extra: [String: Any] = [:]) async throws {
         let answer = try await run { try await $0.command("clock-act", arg: action, extra) }
         take(answer)

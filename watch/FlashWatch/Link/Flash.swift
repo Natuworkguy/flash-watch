@@ -499,13 +499,9 @@ final class Flash: ObservableObject {
                 let content = UNMutableNotificationContent()
                 content.title = item.title
                 content.body = item.isTimer ? "Time's up." : "It's \(item.time)."
-                // The jingle chosen in Flash, if the watch has it.
-                if let jingle = Jingle.fileName,
-                   UserDefaults.standard.object(forKey: Prefs.timerJingle) as? Bool ?? true {
-                    content.sound = UNNotificationSound(named: UNNotificationSoundName(jingle))
-                } else {
-                    content.sound = .defaultCritical
-                }
+                // watchOS plays only its own sound for a notification; the jingle chosen in Flash plays
+                // once the watch shows the ringing timer.
+                content.sound = .defaultCritical
                 content.interruptionLevel = .timeSensitive
                 content.categoryIdentifier = "clock"
                 content.userInfo = ["clock": item.id]

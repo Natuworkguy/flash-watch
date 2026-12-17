@@ -40,7 +40,7 @@ your own computer. Nothing goes anywhere else.
 - **Timers and alarms.** Ask Flash for one, from the wrist or anywhere:
   "set a timer for 10 minutes", "wake me at 6:45". Each counts down live with its ring; pause it, give it another
   minute, or cancel it. When one goes off the watch shows it over
-  everything and taps your wrist until you Stop or Snooze, and it rings
+  everything and plays the jingle chosen in Flash's settings and taps your wrist until you Stop or Snooze, and it rings
   on time even with the app closed.
 - **A widget** for the watch face and the Smart Stack: your next timer
   counting down with a ring that fills, or the next alarm, and "Ringing"

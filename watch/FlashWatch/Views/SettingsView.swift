@@ -11,6 +11,7 @@ struct SettingsView: View {
     @AppStorage(Prefs.notifyReplies) private var notifyReplies = true
     @AppStorage(Prefs.notifyFlash) private var notifyFlash = true
     @AppStorage(Prefs.shareLocation) private var shareLocation = false
+    @AppStorage(Prefs.timerJingle) private var timerJingle = true
     @ObservedObject private var locator = Locator.shared
     @State private var confirming = false
     @State private var opening = false
@@ -117,6 +118,14 @@ struct SettingsView: View {
                 Toggle("Update computer addresses", isOn: $updateComputerAddresses)
             } footer: {
                 Text("Turn off to keep your saved addresses instead of accepting new local IP addresses from Flash.")
+            }
+
+            Section {
+                Toggle("Play the jingle", isOn: $timerJingle)
+            } header: {
+                Text("Timers and alarms")
+            } footer: {
+                Text("The jingle chosen in Flash's settings plays out of the watch while a timer or alarm rings. The wrist taps either way.")
             }
 
             Section("Replies") {

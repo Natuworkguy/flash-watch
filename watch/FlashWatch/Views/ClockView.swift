@@ -162,12 +162,21 @@ struct RingingView: View {
             }
             .onAppear { pulse = true }
             .task(id: item.id) {
-                // A tap on the wrist every couple of seconds until it is answered.
+                // The jingle, with a tap on the wrist, over and over until
+                // it is answered; a couple of taps between longer plays.
                 while !Task.isCancelled {
-                    WKInterfaceDevice.current().play(.notification)
-                    try? await Task.sleep(for: .seconds(2.2))
+                    let length = Jingle.shared.playOnce()
+                    var waited = 0.0
+                    while waited + 2.2 < length + 1.2, !Task.isCancelled {
+                        try? await Task.sleep(for: .seconds(2.2))
+                        waited += 2.2
+                        WKInterfaceDevice.current().play(.directionUp)
+                    }
+                    try? await Task.sleep(for: .seconds(max(1.2, length + 1.2 - waited)))
                 }
+                Jingle.shared.stop()
             }
+            .onDisappear { Jingle.shared.stop() }
         }
     }
 

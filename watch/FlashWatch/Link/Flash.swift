@@ -449,7 +449,17 @@ final class Flash: ObservableObject {
         quieted.formUnion(clock.ringing.map(\.id))
     }
 
+    /// The timer jingle Flash plays, for the watch to play too.
+    func jingle() async throws -> (audio: Data, kind: String) {
+        let got = try await run { try await $0.command("jingle") }
+        guard let audio = Data(base64Encoded: got["audio"].string), !audio.isEmpty else {
+            throw LinkError.refused("Flash sent no jingle.")
+        }
+        return (audio, got["kind"].string)
+    }
+
     private func take(_ answer: JSON) {
+        Jingle.shared.follow(answer["jingle"].string, flash: self)
         let skew = answer["now"].double > 0 ? Date().timeIntervalSince1970 - answer["now"].double : 0
         let at = { (secs: Double) -> Date? in secs > 0 ? Date(timeIntervalSince1970: secs + skew) : nil }
         let items = answer["items"].array.map { j -> ClockEntry in
@@ -489,7 +499,13 @@ final class Flash: ObservableObject {
                 let content = UNMutableNotificationContent()
                 content.title = item.title
                 content.body = item.isTimer ? "Time's up." : "It's \(item.time)."
-                content.sound = .defaultCritical
+                // The jingle chosen in Flash, if the watch has it.
+                if let jingle = Jingle.fileName,
+                   UserDefaults.standard.object(forKey: Prefs.timerJingle) as? Bool ?? true {
+                    content.sound = UNNotificationSound(named: UNNotificationSoundName(jingle))
+                } else {
+                    content.sound = .defaultCritical
+                }
                 content.interruptionLevel = .timeSensitive
                 content.categoryIdentifier = "clock"
                 content.userInfo = ["clock": item.id]

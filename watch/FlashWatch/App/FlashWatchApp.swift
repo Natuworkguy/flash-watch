@@ -45,19 +45,24 @@ struct RootView: View {
 
     var body: some View {
         Group {
+            #if DEBUG
+            if UserDefaults.standard.bool(forKey: "FlashRinging") {
+                RingingView(sample: ClockEntry(
+                    id: "sample", kind: "timer", title: "Pasta water", length: 600, ends: nil,
+                    remaining: 0, paused: false, ringing: Date().addingTimeInterval(-12), time: "",
+                    repeatText: "", on: true, due: nil))
+            } else if flash.pairing == nil {
+                NavigationStack { PairView() }
+            } else {
+                home
+            }
+            #else
             if flash.pairing == nil {
                 NavigationStack { PairView() }
             } else {
-                HomeView()
-                    // A timer or alarm ringing comes over everything,
-                    // until it stops or is closed here.
-                    .fullScreenCover(isPresented: Binding(
-                        get: { !flash.ringingHere.isEmpty && !calls.showing },
-                        set: { if !$0 { flash.quiet() } }
-                    )) {
-                        RingingView().environmentObject(flash)
-                    }
+                home
             }
+            #endif
         }
         // A spark calling rings over whatever is on screen, and the call
         // stays there until it is over.
@@ -78,6 +83,18 @@ struct RootView: View {
                 Battery.report(flash)
             }
         }
+    }
+
+    private var home: some View {
+        HomeView()
+            // A timer or alarm ringing comes over everything,
+            // until it stops or is closed here.
+            .fullScreenCover(isPresented: Binding(
+                get: { !flash.ringingHere.isEmpty && !calls.showing },
+                set: { if !$0 { flash.quiet() } }
+            )) {
+                RingingView().environmentObject(flash)
+            }
     }
 }
 

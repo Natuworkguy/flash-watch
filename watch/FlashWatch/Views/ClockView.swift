@@ -130,57 +130,153 @@ struct ClockRing: View {
     }
 }
 
-/// Over everything while something rings: what it is, big, and Stop and
-/// Snooze; the wrist taps until one is pressed.
+/// Over everything while something rings: what it is, big, how long it
+/// has rung, and Stop and Snooze side by side across the screen. The wrist
+/// taps and the jingle plays until one is pressed. A turn of the crown
+/// mutes it and leaves it on screen; a double tap of the fingers stops it
+/// on a watch that has the gesture.
 struct RingingView: View {
     @EnvironmentObject private var flash: Flash
+    /// Shown in place of what rings, for pictures of the screen.
+    var sample: ClockEntry?
     @State private var pulse = false
+    @State private var muted = false
+    @State private var crown = 0.0
 
     var body: some View {
-        if let item = flash.ringingHere.first {
-            // Scrolls, so Close still fits on the smallest watch.
-            ScrollView {
-                VStack(spacing: 10) {
-                    Image(systemName: item.isTimer ? "timer" : "alarm.waves.left.and.right")
-                        .font(.system(size: 34, weight: .semibold))
-                        .foregroundStyle(.orange)
-                        .scaleEffect(pulse ? 1.12 : 0.94)
-                        .animation(.easeInOut(duration: 0.5).repeatForever(autoreverses: true), value: pulse)
-                    Text(item.title).font(.headline).lineLimit(2).multilineTextAlignment(.center)
-                    Text(item.isTimer ? "Time's up" : item.time).font(.footnote).foregroundStyle(.secondary)
-                    HStack {
-                        Button("Snooze") { act("snooze", item) }.tint(.gray)
-                        Button("Stop") { act("stop", item) }.tint(.orange)
+        if let item = sample ?? flash.ringingHere.first {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 6) {
+                    Image(systemName: item.isTimer ? "timer" : "alarm.fill")
+                    Text(item.isTimer ? "Timer" : "Alarm")
+                    Spacer(minLength: 4)
+                    if muted {
+                        Image(systemName: "speaker.slash.fill")
+                            .accessibilityLabel("Muted")
                     }
-                    .buttonStyle(.borderedProminent)
-                    Button("Close") { flash.quiet() }
-                        .buttonStyle(.plain)
-                        .font(.footnote)
+                }
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.orange)
+
+                Text(name(item))
+                    .font(.title2.weight(.bold))
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.6)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                rang(item)
+                    .font(.footnote.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+
+                Spacer(minLength: 0)
+
+                HStack(spacing: 8) {
+                    Button { act("snooze", item) } label: {
+                        Label("Snooze", systemImage: "zzz").labelStyle(.iconOnly)
+                            .font(.title3.weight(.semibold))
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .tint(.gray)
+                    .accessibilityLabel("Snooze")
+                    Button { act("stop", item) } label: {
+                        Label("Stop", systemImage: "xmark").labelStyle(.iconOnly)
+                            .font(.title3.weight(.bold))
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .tint(.orange)
+                    .accessibilityLabel("Stop")
+                    .modifier(DoubleTapStops())
+                }
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.capsule)
+
+                if !muted {
+                    Text("Turn the crown to mute")
+                        .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
-                .frame(maxWidth: .infinity)
+            }
+            .padding(.horizontal, 6)
+            .padding(.bottom, 2)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background {
+                RadialGradient(colors: [Color.orange.opacity(muted ? 0.12 : (pulse ? 0.45 : 0.2)), .black],
+                               center: .top, startRadius: 4, endRadius: 220)
+                    .ignoresSafeArea()
+                    .animation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true), value: pulse)
+            }
+            .focusable()
+            .digitalCrownRotation($crown)
+            .onChange(of: crown) {
+                if !muted, abs(crown) > 0.3 { mute() }
             }
             .onAppear { pulse = true }
-            .task(id: item.id) {
-                // The jingle, with a tap on the wrist, over and over until
-                // it is answered; a couple of taps between longer plays.
+            .task(id: "\(item.id)\(muted)") {
+                guard !muted else { return }
+                // The jingle with a firm tap, then lighter taps through it,
+                // over and over until it is answered or muted.
                 while !Task.isCancelled {
+                    WKInterfaceDevice.current().play(.notification)
                     let length = Jingle.shared.playOnce()
                     var waited = 0.0
-                    while waited + 2.2 < length + 1.2, !Task.isCancelled {
-                        try? await Task.sleep(for: .seconds(2.2))
-                        waited += 2.2
-                        WKInterfaceDevice.current().play(.directionUp)
+                    while waited + 1.6 < length + 1.2, !Task.isCancelled {
+                        try? await Task.sleep(for: .seconds(1.6))
+                        waited += 1.6
+                        if !Task.isCancelled { WKInterfaceDevice.current().play(.directionUp) }
                     }
                     try? await Task.sleep(for: .seconds(max(1.2, length + 1.2 - waited)))
                 }
                 Jingle.shared.stop()
             }
+            .onChange(of: item.id) { muted = false; crown = 0 }
             .onDisappear { Jingle.shared.stop() }
         }
     }
 
+    private func name(_ item: ClockEntry) -> String {
+        let title = item.title.trimmingCharacters(in: .whitespaces)
+        return title.isEmpty ? (item.isTimer ? "Timer" : "Alarm") : title
+    }
+
+    /// "Time's up · 0:42" for a timer, "7:30 · 0:42" for an alarm: the
+    /// count is how long it has rung.
+    @ViewBuilder private func rang(_ item: ClockEntry) -> some View {
+        let head = item.isTimer ? "Time's up" : item.time
+        if let since = item.ringing {
+            Text(head + " · ") + Text(since, style: .timer)
+        } else {
+            Text(head)
+        }
+    }
+
+    private func mute() {
+        muted = true
+        Jingle.shared.stop()
+        WKInterfaceDevice.current().play(.click)
+    }
+
     private func act(_ what: String, _ item: ClockEntry) {
-        Task { try? await flash.clockAct(what, ["id": item.id]) }
+        Jingle.shared.stop()
+        Task {
+            do {
+                try await flash.clockAct(what, ["id": item.id])
+            } catch {
+                // Flash can't be reached: it still goes quiet here.
+                flash.quiet()
+            }
+        }
+    }
+}
+
+/// A double tap of the fingers presses Stop, on watches and watchOS
+/// versions that have the gesture.
+private struct DoubleTapStops: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(watchOS 11.0, *) {
+            content.handGestureShortcut(.primaryAction)
+        } else {
+            content
+        }
     }
 }

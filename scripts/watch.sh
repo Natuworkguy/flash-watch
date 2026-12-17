@@ -11,7 +11,8 @@
 # ID works, signed in under Xcode, Settings, Accounts):
 #
 #   DEVELOPMENT_TEAM = ABCDE12345
-#   FLASH_BUNDLE_ID = com.yourname.flash
+#
+# The bundle ID starts com.natuworkguy.flash; FLASH_BUNDLE_ID there changes it.
 #
 # With more than one watch, pick one by name: FLASH_WATCH="User's Watch".
 set -euo pipefail

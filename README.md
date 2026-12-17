@@ -71,8 +71,11 @@ the app on your watch.
 
    ```
    DEVELOPMENT_TEAM = ABCDE12345
-   FLASH_BUNDLE_ID = com.yourname.flash
    ```
+
+   The app is `com.natuworkguy.flash.watchkitapp` and its widgets
+   `com.natuworkguy.flash.watchkitapp.widgets`. Add
+   `FLASH_BUNDLE_ID = com.yourname.flash` there to use another.
 
    Then, with your watch on its charger and unlocked:
 

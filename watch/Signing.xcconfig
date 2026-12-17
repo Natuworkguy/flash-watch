@@ -1,10 +1,13 @@
-// Signing. Your own team and bundle ID go in Local.xcconfig, next to
-// this file. Git ignores it, so they never reach the repo:
+// Signing. Your own team goes in Local.xcconfig, next to this file. Git
+// ignores it, so it never reaches the repo:
 //
 //   DEVELOPMENT_TEAM = ABCDE12345
+//
+// The bundle ID starts com.natuworkguy.flash. To use another, add a line
+// there:
 //   FLASH_BUNDLE_ID = com.yourname.flash
 //
 // Without it, Xcode asks you to pick a team in Signing & Capabilities.
 
-FLASH_BUNDLE_ID = com.example.flash
+FLASH_BUNDLE_ID = com.natuworkguy.flash
 #include? "Local.xcconfig"

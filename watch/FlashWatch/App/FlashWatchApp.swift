@@ -51,6 +51,8 @@ struct RootView: View {
                     id: "sample", kind: "timer", title: "Pasta water", length: 600, ends: nil,
                     remaining: 0, paused: false, ringing: Date().addingTimeInterval(-12), time: "",
                     repeatText: "", on: true, due: nil))
+            } else if UserDefaults.standard.bool(forKey: "FlashDemo") {
+                home.onAppear { flash.showDemo() }
             } else if flash.pairing == nil {
                 NavigationStack { PairView() }
             } else {
@@ -107,6 +109,7 @@ enum Route: Hashable {
     case teams
     case team(String)
     case chats
+    case project(String)
     case briefing
     case settings
 }

@@ -1,14 +1,19 @@
 import SwiftUI
 
-/// The first screen: a new chat by voice, the sparks and their teams,
-/// and the latest chats.
+/// The first screen: the spark on your wrist, a new chat, the sparks and
+/// their teams, the latest chats, and the projects they are in.
 struct HomeView: View {
     @EnvironmentObject private var flash: Flash
+    @EnvironmentObject private var calls: Calls
     @Environment(\.scenePhase) private var phase
     @State private var path = NavigationPath()
-    @State private var starting = false
     @State private var problem: String?
+    @State private var newChat: NewChatAsk?
+    @State private var messaging: Spark?
+    /// A watch face shortcut tapped before the sparks were known.
+    @State private var waitingLink: URL?
     @ObservedObject private var notes = NoteDelegate.shared
+    @AppStorage(Companion.pref) private var companionPick = ""
 
     /// The chat on screen, whose replies need no notification.
     private var openChat: String { flash.onScreen }
@@ -27,17 +32,17 @@ struct HomeView: View {
                     }
                 }
 
+                if let spark = companion {
+                    Section {
+                        CompanionCard(spark: spark)
+                    }
+                }
+
                 Section {
-                    TextFieldLink(prompt: Text("Ask Flash")) {
-                        HStack {
-                            Label("New chat", systemImage: "square.and.pencil")
-                            if starting {
-                                Spacer()
-                                ProgressView().frame(width: 18)
-                            }
-                        }
-                    } onSubmit: { text in
-                        Task { await start(text) }
+                    Button {
+                        newChat = NewChatAsk(project: "")
+                    } label: {
+                        Label("New chat", systemImage: "square.and.pencil")
                     }
                     .listItemTint(.accentColor)
                 }
@@ -79,6 +84,17 @@ struct HomeView: View {
                         }
                     }
                 }
+
+                let groups = ProjectGroup.of(flash)
+                if !groups.isEmpty {
+                    Section("Projects") {
+                        ForEach(groups) { group in
+                            NavigationLink(value: Route.project(group.id)) {
+                                ProjectRow(group: group)
+                            }
+                        }
+                    }
+                }
             }
             .navigationTitle("Flash")
             .toolbar {
@@ -93,6 +109,7 @@ struct HomeView: View {
                 switch route {
                 case .chat(let id): ChatView(id: id)
                 case .chats: ChatsView()
+                case .project(let id): ProjectView(id: id) { newChat = NewChatAsk(project: id) }
                 case .sparks: SparksView()
                 case .spark(let id): SparkView(id: id)
                 case .teams: TeamsView()
@@ -112,10 +129,34 @@ struct HomeView: View {
             }
         }
         .onAppear { Notes.ask() }
-        // The widget, tapped, opens the clock.
+        // The widgets, tapped: the clock, or the spark on the wrist.
         .onOpenURL { url in
             if url.host == "clock" { path.append(Route.clock) }
+            if url.host == "companion" { follow(url) }
         }
+        .onChange(of: flash.loaded) {
+            if let link = waitingLink, flash.loaded {
+                waitingLink = nil
+                follow(link)
+            }
+        }
+        .sheet(item: $newChat) { ask in
+            NavigationStack {
+                NewChatSheet(project: ask.project) { id in
+                    path.append(Route.chat(id))
+                }
+            }
+        }
+        .sheet(item: $messaging) { spark in
+            CompanionMessageSheet(spark: spark) {
+                path.append(Route.team(Companion.team(spark)))
+            }
+        }
+        #if DEBUG
+        .onAppear {
+            if UserDefaults.standard.bool(forKey: "FlashNewChat") { newChat = NewChatAsk(project: "") }
+        }
+        #endif
         .task(id: phase) {
             guard phase == .active else { return }
             while !Task.isCancelled {
@@ -126,16 +167,116 @@ struct HomeView: View {
         }
     }
 
-    private func start(_ text: String) async {
-        starting = true
-        problem = nil
-        defer { starting = false }
-        do {
-            let id = try await flash.startChat(text)
-            path.append(Route.chat(id))
-        } catch {
-            problem = error.localizedDescription
+    /// The spark on the wrist, unless Settings has none.
+    private var companion: Spark? {
+        _ = companionPick
+        return Companion.spark(in: flash)
+    }
+
+    /// A watch face shortcut: the spark's messages, a message to it, or a
+    /// call.
+    private func follow(_ url: URL) {
+        guard let spark = companion else {
+            // Not heard from Flash yet: once the sparks are in.
+            if !flash.loaded {
+                waitingLink = url
+            } else if url.path == "/message" {
+                // No spark on the wrist: a message is a new chat.
+                newChat = NewChatAsk(project: "")
+            }
+            return
         }
+        switch url.path {
+        case "/message":
+            messaging = spark
+        case "/call":
+            Task { await calls.place(spark) }
+        default:
+            path.append(Route.team(Companion.team(spark)))
+        }
+    }
+}
+
+/// What New chat was opened for: a project, or none.
+struct NewChatAsk: Identifiable {
+    let project: String
+    var id: String { project }
+}
+
+/// A project and its chats, newest first.
+struct ProjectGroup: Identifiable {
+    let id: String
+    let name: String
+    let chats: [ChatItem]
+
+    var working: Int { chats.filter(\.busy).count }
+
+    /// The projects with chats in them, the one worked in last first. A
+    /// chat in a project the watch doesn't know yet waits for it.
+    @MainActor
+    static func of(_ flash: Flash) -> [ProjectGroup] {
+        let byProject = Dictionary(grouping: flash.chats.filter { !$0.project.isEmpty }, by: \.project)
+        return flash.projects.compactMap { project -> ProjectGroup? in
+            guard let chats = byProject[project.id], !chats.isEmpty else { return nil }
+            return ProjectGroup(id: project.id, name: project.shownName, chats: chats)
+        }
+        .sorted { ($0.chats.map(\.updated).max() ?? 0) > ($1.chats.map(\.updated).max() ?? 0) }
+    }
+}
+
+/// A project in a list: its name, and how many chats, or that one works.
+struct ProjectRow: View {
+    let group: ProjectGroup
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "folder.fill")
+                .foregroundStyle(Color.accentColor)
+                .frame(width: 22)
+            Text(group.name)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            Spacer(minLength: 4)
+            if group.working > 0 {
+                Dots(color: .accentColor, size: 4)
+            } else {
+                Text("\(group.chats.count)")
+                    .font(.footnote)
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+/// One project: a new chat in it, and its chats.
+struct ProjectView: View {
+    let id: String
+    let newChat: () -> Void
+    @EnvironmentObject private var flash: Flash
+
+    var body: some View {
+        let chats = flash.chats.filter { $0.project == id }
+        List {
+            Section {
+                Button(action: newChat) {
+                    Label("New chat here", systemImage: "square.and.pencil")
+                }
+                .listItemTint(.accentColor)
+            }
+            Section {
+                if chats.isEmpty {
+                    Text("No chats in it yet.")
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(chats) { chat in
+                    NavigationLink(value: Route.chat(chat.id)) {
+                        ChatRow(chat: chat, showProject: false)
+                    }
+                }
+            }
+        }
+        .navigationTitle(flash.project(id)?.shownName ?? "Project")
     }
 }
 
@@ -178,6 +319,8 @@ struct Row: View {
 struct ChatRow: View {
     @EnvironmentObject private var flash: Flash
     let chat: ChatItem
+    /// Its project's name under it, where the list doesn't say it already.
+    var showProject = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -187,12 +330,18 @@ struct ChatRow: View {
                         .font(.caption2)
                         .foregroundStyle(Color.accentColor)
                 }
+                if chat.incognito {
+                    Image(systemName: "eye.slash")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("Private")
+                }
                 Text(chat.shownTitle)
                     .lineLimit(2)
             }
             HStack(spacing: 4) {
                 if chat.busy {
-                    ProgressView().frame(width: 12, height: 12).scaleEffect(0.5)
+                    Dots(color: .accentColor, size: 4)
                     Text("Working")
                 } else if let what = chat.waiting.first {
                     Image(systemName: "clock")
@@ -200,6 +349,9 @@ struct ChatRow: View {
                 } else if let spark = flash.spark(chat.spark) {
                     Circle().fill(spark.color).frame(width: 6, height: 6)
                     Text(spark.name).lineLimit(1)
+                } else if showProject, let project = flash.project(chat.project) {
+                    Image(systemName: "folder")
+                    Text(project.shownName).lineLimit(1)
                 }
                 Spacer(minLength: 0)
                 Text(ago(chat.updated))
@@ -211,14 +363,34 @@ struct ChatRow: View {
     }
 }
 
-/// Every chat, newest first.
+/// Every chat, newest first, grouped by project: those in none last.
 struct ChatsView: View {
     @EnvironmentObject private var flash: Flash
 
     var body: some View {
-        List(flash.chats) { chat in
-            NavigationLink(value: Route.chat(chat.id)) {
-                ChatRow(chat: chat)
+        let groups = ProjectGroup.of(flash)
+        let grouped = Set(groups.flatMap { $0.chats.map(\.id) })
+        let rest = flash.chats.filter { !grouped.contains($0.id) }
+        List {
+            ForEach(groups) { group in
+                Section(group.name) {
+                    ForEach(group.chats) { chat in
+                        NavigationLink(value: Route.chat(chat.id)) {
+                            ChatRow(chat: chat, showProject: false)
+                        }
+                    }
+                }
+            }
+            if !rest.isEmpty {
+                Section {
+                    ForEach(rest) { chat in
+                        NavigationLink(value: Route.chat(chat.id)) {
+                            ChatRow(chat: chat, showProject: false)
+                        }
+                    }
+                } header: {
+                    if !groups.isEmpty { Text("No project") }
+                }
             }
         }
         .navigationTitle("Chats")

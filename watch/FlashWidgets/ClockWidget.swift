@@ -1,6 +1,9 @@
 import SwiftUI
 import WidgetKit
 
+/// Flash on the watch face: the next timer or alarm, and the spark on
+/// your wrist with its Message and Call shortcuts.
+///
 /// Flash's next timer or alarm on the watch face and in the Smart Stack:
 /// a ring that fills as a timer runs, its time counting down live, and
 /// "Ringing" while one rings. It reads what the app last heard from Flash
@@ -9,6 +12,9 @@ import WidgetKit
 struct FlashWidgets: WidgetBundle {
     var body: some Widget {
         ClockWidget()
+        CompanionWidget()
+        CompanionMessageWidget()
+        CompanionCallWidget()
     }
 }
 

@@ -177,6 +177,17 @@ for d in {watches[0]["udid"]: watches[0], watches[-1]["udid"]: watches[-1]}.valu
         xcrun simctl launch "$udid" "$(bundle_id "$app")" -FlashRinging YES >/dev/null
         sleep 6
         xcrun simctl io "$udid" screenshot "$shots/ringing-${mm}mm.png" >/dev/null
+        # The first screen, with made-up chats: the spark on the wrist,
+        # a chat at work, and chats grouped by project.
+        for shot in "home:-FlashDemo YES" "home-working:-FlashDemo YES -FlashDemoWorking YES" \
+            "new-chat:-FlashDemo YES -FlashNewChat YES"; do
+            name="${shot%%:*}"
+            read -r -a args <<< "${shot#*:}"
+            xcrun simctl terminate "$udid" "$(bundle_id "$app")" >/dev/null 2>&1 || true
+            xcrun simctl launch "$udid" "$(bundle_id "$app")" "${args[@]}" >/dev/null
+            sleep 6
+            xcrun simctl io "$udid" screenshot "$shots/${name}-${mm}mm.png" >/dev/null
+        done
     done <<< "$picks"
     # Each picture in the log too, small, for a look without downloading.
     for shot in "$shots"/*.png; do

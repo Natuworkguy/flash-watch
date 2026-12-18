@@ -9,6 +9,10 @@ struct ChatItem: Identifiable, Equatable, Hashable {
     var updated: Double
     var pinned: Bool
     var waiting: [String]
+    /// The project it works in, "" for none.
+    var project: String
+    /// Never kept on the computer, and nothing in it is learned from.
+    var incognito: Bool
 
     init(_ json: JSON) {
         id = json["id"].string
@@ -18,9 +22,64 @@ struct ChatItem: Identifiable, Equatable, Hashable {
         updated = json["updated"].double
         pinned = json["pinned"].bool
         waiting = json["waiting"].array.map(\.string).filter { !$0.isEmpty }
+        project = json["project"].string
+        incognito = json["incognito"].bool
     }
 
     var shownTitle: String { title.isEmpty ? "New chat" : title }
+}
+
+/// A project on the computer: a folder its chats work in.
+struct Project: Identifiable, Equatable, Hashable {
+    let id: String
+    var name: String
+
+    init(_ json: JSON) {
+        id = json["id"].string
+        name = json["name"].string
+    }
+
+    init(id: String, name: String) {
+        self.id = id
+        self.name = name
+    }
+
+    var shownName: String { name.isEmpty ? "Project" : name }
+}
+
+/// How far a chat may go on its own: Flash's four permission modes.
+enum Mode: String, CaseIterable, Identifiable {
+    case ask, careful, auto, ultra
+
+    var id: String { rawValue }
+
+    var name: String {
+        switch self {
+        case .ask: return "Ask first"
+        case .careful: return "Careful"
+        case .auto: return "Auto"
+        case .ultra: return "UltraAuto"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .ask: return "hand.raised.fill"
+        case .careful: return "shield.lefthalf.filled"
+        case .auto: return "bolt.fill"
+        case .ultra: return "bolt.horizontal.fill"
+        }
+    }
+
+    /// What it means, in a line a watch can show.
+    var meaning: String {
+        switch self {
+        case .ask: return "Asks before every command."
+        case .careful: return "Asks before anything risky."
+        case .auto: return "Runs commands without asking."
+        case .ultra: return "Does everything on its own."
+        }
+    }
 }
 
 /// One chat, with what was said in it.

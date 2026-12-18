@@ -12,6 +12,7 @@ struct SettingsView: View {
     @AppStorage(Prefs.notifyFlash) private var notifyFlash = true
     @AppStorage(Prefs.shareLocation) private var shareLocation = false
     @AppStorage(Prefs.timerJingle) private var timerJingle = true
+    @AppStorage(Companion.pref) private var companionPick = ""
     @ObservedObject private var locator = Locator.shared
     @State private var confirming = false
     @State private var opening = false
@@ -107,6 +108,19 @@ struct SettingsView: View {
             }
 
             Section {
+                Picker("Spark", selection: $companionPick) {
+                    Text("First by name").tag("")
+                    ForEach(flash.sparks.sorted { $0.name < $1.name }) { spark in
+                        Text(spark.name).tag(spark.id)
+                    }
+                    Text("None").tag(Companion.none)
+                }
+                Note(Text("On top of the first screen, with Message and Call. On the watch face, add Flash's spark, Message and Call shortcuts."))
+            } header: {
+                Text("On your wrist")
+            }
+
+            Section {
                 Toggle("Replies", isOn: $notifyReplies)
                 Toggle("Questions and Flash's notifications", isOn: $notifyFlash)
                 Note(Text("While Flash is open on the watch, at once. Closed, watchOS checks a few times an hour."))
@@ -155,6 +169,7 @@ struct SettingsView: View {
         }
         .navigationTitle("Settings")
         .task { await flash.syncAddresses(force: true) }
+        .onChange(of: companionPick) { Companion.keep(flash) }
         .onChange(of: shareLocation) {
             if shareLocation {
                 Locator.shared.update(flash, force: true)

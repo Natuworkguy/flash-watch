@@ -14,6 +14,9 @@ struct HomeView: View {
     @State private var waitingLink: URL?
     @ObservedObject private var notes = NoteDelegate.shared
     @AppStorage(Companion.pref) private var companionPick = ""
+    @AppStorage(Companion.facePref) private var openOnFace = false
+    /// The spark face, in place of the lists.
+    @State private var onFace = UserDefaults.standard.bool(forKey: Companion.facePref)
 
     /// The chat on screen, whose replies need no notification.
     private var openChat: String { flash.onScreen }
@@ -22,6 +25,79 @@ struct HomeView: View {
     private let recent = 6
 
     var body: some View {
+        Group {
+            if onFace {
+                // In a stack with no bar: the watch then draws no time of
+                // its own over the face's.
+                NavigationStack {
+                    SparkFaceView(close: { onFace = false }) { spark in
+                        onFace = false
+                        path.append(Route.team(Companion.team(spark)))
+                    }
+                    .toolbar(.hidden, for: .navigationBar)
+                }
+            } else {
+                lists
+            }
+        }
+        // A tapped notification opens its chat.
+        .onChange(of: notes.opened) {
+            if let chat = notes.opened {
+                notes.opened = nil
+                onFace = false
+                path.append(Route.chat(chat))
+            }
+        }
+        // Back on the face each time Flash comes up, when that is asked for.
+        .onChange(of: phase) {
+            if phase == .active, openOnFace, path.isEmpty, newChat == nil, messaging == nil { onFace = true }
+        }
+        .onAppear { Notes.ask() }
+        // The widgets, tapped: the clock, or the spark on the wrist.
+        .onOpenURL { url in
+            if url.host == "clock" {
+                onFace = false
+                path.append(Route.clock)
+            }
+            if url.host == "companion" { follow(url) }
+        }
+        .onChange(of: flash.loaded) {
+            if let link = waitingLink, flash.loaded {
+                waitingLink = nil
+                follow(link)
+            }
+        }
+        .sheet(item: $newChat) { ask in
+            NavigationStack {
+                NewChatSheet(project: ask.project) { id in
+                    onFace = false
+                    path.append(Route.chat(id))
+                }
+            }
+        }
+        .sheet(item: $messaging) { spark in
+            CompanionMessageSheet(spark: spark) {
+                onFace = false
+                path.append(Route.team(Companion.team(spark)))
+            }
+        }
+        #if DEBUG
+        .onAppear {
+            if UserDefaults.standard.bool(forKey: "FlashNewChat") { newChat = NewChatAsk(project: "") }
+            if UserDefaults.standard.bool(forKey: "FlashFace") { onFace = true }
+        }
+        #endif
+        .task(id: phase) {
+            guard phase == .active else { return }
+            while !Task.isCancelled {
+                await flash.refresh()
+                await Notes.check(flash, quiet: openChat)
+                try? await Task.sleep(for: .seconds(5))
+            }
+        }
+    }
+
+    private var lists: some View {
         NavigationStack(path: $path) {
             List {
                 if let problem = problem ?? flash.problem {
@@ -48,6 +124,13 @@ struct HomeView: View {
                 }
 
                 Section {
+                    if companion != nil {
+                        Button {
+                            onFace = true
+                        } label: {
+                            Row(title: "Spark face", icon: "applewatch.watchface")
+                        }
+                    }
                     NavigationLink(value: Route.briefing) {
                         Row(title: "Briefing", icon: "newspaper")
                     }
@@ -120,51 +203,6 @@ struct HomeView: View {
                 }
             }
         }
-        // Kept fresh while the watch shows it.
-        // A tapped notification opens its chat.
-        .onChange(of: notes.opened) {
-            if let chat = notes.opened {
-                notes.opened = nil
-                path.append(Route.chat(chat))
-            }
-        }
-        .onAppear { Notes.ask() }
-        // The widgets, tapped: the clock, or the spark on the wrist.
-        .onOpenURL { url in
-            if url.host == "clock" { path.append(Route.clock) }
-            if url.host == "companion" { follow(url) }
-        }
-        .onChange(of: flash.loaded) {
-            if let link = waitingLink, flash.loaded {
-                waitingLink = nil
-                follow(link)
-            }
-        }
-        .sheet(item: $newChat) { ask in
-            NavigationStack {
-                NewChatSheet(project: ask.project) { id in
-                    path.append(Route.chat(id))
-                }
-            }
-        }
-        .sheet(item: $messaging) { spark in
-            CompanionMessageSheet(spark: spark) {
-                path.append(Route.team(Companion.team(spark)))
-            }
-        }
-        #if DEBUG
-        .onAppear {
-            if UserDefaults.standard.bool(forKey: "FlashNewChat") { newChat = NewChatAsk(project: "") }
-        }
-        #endif
-        .task(id: phase) {
-            guard phase == .active else { return }
-            while !Task.isCancelled {
-                await flash.refresh()
-                await Notes.check(flash, quiet: openChat)
-                try? await Task.sleep(for: .seconds(5))
-            }
-        }
     }
 
     /// The spark on the wrist, unless Settings has none.
@@ -191,8 +229,13 @@ struct HomeView: View {
             messaging = spark
         case "/call":
             Task { await calls.place(spark) }
-        default:
+        case "/messages":
+            onFace = false
             path.append(Route.team(Companion.team(spark)))
+        default:
+            // The spark itself, on the watch face: its face.
+            path = NavigationPath()
+            onFace = true
         }
     }
 }

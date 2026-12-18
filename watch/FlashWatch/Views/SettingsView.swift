@@ -13,6 +13,7 @@ struct SettingsView: View {
     @AppStorage(Prefs.shareLocation) private var shareLocation = false
     @AppStorage(Prefs.timerJingle) private var timerJingle = true
     @AppStorage(Companion.pref) private var companionPick = ""
+    @AppStorage(Companion.facePref) private var openOnFace = false
     @ObservedObject private var locator = Locator.shared
     @State private var confirming = false
     @State private var opening = false
@@ -116,6 +117,8 @@ struct SettingsView: View {
                     Text("None").tag(Companion.none)
                 }
                 Note(Text("On top of the first screen, with Message and Call. On the watch face, add Flash's spark, Message and Call shortcuts."))
+                Toggle("Open on the spark face", isOn: $openOnFace)
+                Note(Text("Flash opens on the time and your spark. To keep it up like a watch face: on the watch, Settings, General, Return to Clock, Flash, Return to App."))
             } header: {
                 Text("On your wrist")
             }

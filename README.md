@@ -13,8 +13,8 @@ your own computer. Nothing goes anywhere else.
   and a button to call it. Tap it for its messages. On the watch face,
   three shortcuts: the spark (the spark face), Message (straight to
   speaking to it) and Call. Pick the spark in Settings, On your wrist.
-- **The spark face.** The time, the date and the next timer over your
-  spark in its glow, with Message and Call; it dims and holds still with
+- **The spark face.** The date and the next timer beside the watch's
+  own time, over your spark in its glow, with Message and Call; it dims and holds still with
   the wrist down. Open it from the first screen or the spark shortcut on
   the watch face, or turn on Settings, Open on the spark face. watchOS
   lets no app make a watch face of its own, so to keep it up like one,

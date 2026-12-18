@@ -1,7 +1,7 @@
 import SwiftUI
 import WatchKit
 
-/// The spark face: the time, the spark on your wrist in its glow, what it
+/// The spark face: the date, the spark on your wrist in its glow, what it
 /// is doing, the next timer, and Message and Call. With the wrist down it
 /// dims and holds still. Set to open with Flash, and with Flash kept on
 /// screen (on the watch: Settings, General, Return to Clock, Flash,
@@ -25,11 +25,12 @@ struct SparkFaceView: View {
 
     var body: some View {
         GeometryReader { space in
-            let glow = min(space.size.width * 0.34, 64)
-            VStack(alignment: .leading, spacing: 8) {
+            let glow = min(space.size.width * 0.36, 72)
+            VStack(alignment: .leading, spacing: 10) {
                 time
-                Spacer(minLength: 4)
+                Spacer(minLength: 0)
                 sparkPart(glow: glow)
+                Spacer(minLength: 0)
                 if !dimmed { buttons }
                 if let problem, !dimmed {
                     Text(problem)
@@ -45,28 +46,23 @@ struct SparkFaceView: View {
         .background(background.ignoresSafeArea())
     }
 
-    // The time ---------------------------------------------------------
+    // The date ---------------------------------------------------------
 
+    /// The date and the next timer, on the line beside the watch's own
+    /// time: watchOS draws that time over every app, so the face doesn't
+    /// draw a second one.
     private var time: some View {
         TimelineView(.everyMinute) { context in
-            VStack(alignment: .leading, spacing: 2) {
-                Text(context.date.formatted(.dateTime.hour().minute()))
-                    .font(.system(size: 40, weight: .semibold, design: .rounded))
-                    .monospacedDigit()
-                    .minimumScaleFactor(0.6)
-                    .lineLimit(1)
-                    .foregroundStyle(dimmed ? Color.white.opacity(0.7) : Color.white)
-                HStack(spacing: 8) {
-                    Text(context.date.formatted(.dateTime.weekday(.abbreviated).day()))
-                        .textCase(.uppercase)
-                        .foregroundStyle(spark?.color ?? .accentColor)
-                    if let lead = flash.clock.lead {
-                        nextRing(lead)
-                    }
+            HStack(spacing: 8) {
+                Text(context.date.formatted(.dateTime.weekday(.abbreviated).day()))
+                    .textCase(.uppercase)
+                    .foregroundStyle(spark?.color ?? .accentColor)
+                if let lead = flash.clock.lead {
+                    nextRing(lead)
                 }
-                .font(.caption2.weight(.semibold))
-                .lineLimit(1)
             }
+            .font(.footnote.weight(.semibold))
+            .lineLimit(1)
         }
     }
 
@@ -101,15 +97,17 @@ struct SparkFaceView: View {
                          size: glow, working: spark.answering && !dimmed, still: dimmed)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(spark.name)
-                            .font(.headline)
+                            .font(.title3.weight(.semibold))
                             .lineLimit(1)
+                            .minimumScaleFactor(0.7)
                         if spark.answering, !dimmed {
                             Dots(color: spark.color)
                         } else {
                             Text(sent ? "Sent" : spark.doing)
                                 .font(.caption2)
                                 .foregroundStyle(spark.needsYou ? Color.orange : Color.secondary)
-                                .lineLimit(2)
+                                .lineLimit(3)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     Spacer(minLength: 0)

@@ -52,7 +52,13 @@ struct HomeView: View {
         .onChange(of: phase) {
             if phase == .active, openOnFace, path.isEmpty, newChat == nil, messaging == nil { onFace = true }
         }
-        .onAppear { Notes.ask() }
+        .onAppear {
+            #if DEBUG
+            // The screenshots' made-up Flash asks for nothing.
+            if UserDefaults.standard.bool(forKey: "FlashDemo") { return }
+            #endif
+            Notes.ask()
+        }
         // The widgets, tapped: the clock, or the spark on the wrist.
         .onOpenURL { url in
             if url.host == "clock" {

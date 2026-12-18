@@ -285,25 +285,35 @@ private struct DoubleTapStops: ViewModifier {
     }
 }
 
-/// A timer set by hand: a common length in a tap, or any length with the
-/// Digital Crown. It goes to Flash, so it rings everywhere.
+/// A timer set by hand: a common length in a tap, or any length down to
+/// the second on the wheels (turn one with the Digital Crown). It goes to
+/// Flash, so it rings everywhere.
 struct NewTimerView: View {
     @EnvironmentObject private var flash: Flash
     @Environment(\.dismiss) private var dismiss
-    @State private var minutes = 5.0
+    @State private var minutes = 5
+    @State private var seconds = 0
     @State private var problem: String?
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
-                Text("\(Int(minutes)) min")
-                    .font(.title2.monospacedDigit().weight(.semibold))
-                    .focusable()
-                    .digitalCrownRotation($minutes, from: 1, through: 600, by: 1, sensitivity: .medium)
-                Button("Start") { start(Int(minutes)) }.tint(.orange)
+                HStack(spacing: 6) {
+                    Picker("Minutes", selection: $minutes) {
+                        ForEach(0..<600, id: \.self) { Text("\($0) min").tag($0) }
+                    }
+                    Picker("Seconds", selection: $seconds) {
+                        ForEach(0..<60, id: \.self) { Text("\($0) sec").tag($0) }
+                    }
+                }
+                .pickerStyle(.wheel)
+                .frame(height: 70)
+                Button("Start") { start(minutes * 60 + seconds) }
+                    .tint(.orange)
+                    .disabled(minutes * 60 + seconds == 0)
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
                     ForEach([1, 3, 5, 10, 15, 30], id: \.self) { quick in
-                        Button("\(quick) min") { start(quick) }
+                        Button("\(quick) min") { start(quick * 60) }
                     }
                 }
                 if let problem { Text(problem).font(.footnote).foregroundStyle(.red) }
@@ -315,7 +325,7 @@ struct NewTimerView: View {
     private func start(_ length: Int) {
         Task {
             do {
-                try await flash.clockAct("timer", ["length": "\(length)m"])
+                try await flash.clockAct("timer", ["length": "\(length)s"])
                 WKInterfaceDevice.current().play(.success)
                 dismiss()
             } catch {

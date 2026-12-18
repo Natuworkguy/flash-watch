@@ -36,6 +36,10 @@ struct TeamChatView: View {
     @State private var choosingMention = false
 
     private var team: Team? { flash.team(id) }
+    /// The spark, when this is the chat with one alone.
+    private var dmSpark: Spark? {
+        id.hasPrefix("dm-") ? flash.spark(String(id.dropFirst(3))) : nil
+    }
 
     var body: some View {
         ScrollViewReader { scroller in
@@ -54,10 +58,13 @@ struct TeamChatView: View {
                             .onTapGesture { if !entry.isNews { picked = entry } }
                     }
                     if !typing.isEmpty {
-                        Text(typingWords)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .italic()
+                        HStack(spacing: 8) {
+                            Dots(color: dmSpark?.color ?? team?.color ?? .accentColor)
+                            Text(typingWords)
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .italic()
+                        }
                     }
                     if let problem {
                         Text(problem).font(.footnote).foregroundStyle(.red)
@@ -70,7 +77,7 @@ struct TeamChatView: View {
                 withAnimation { scroller.scrollTo("end", anchor: .bottom) }
             }
         }
-        .navigationTitle(team?.name ?? "Team")
+        .navigationTitle(dmSpark?.name ?? team?.name ?? "Team")
         .navigationBarTitleDisplayMode(.inline)
         .task { await follow() }
         .sheet(item: $picked) { entry in
@@ -107,14 +114,14 @@ struct TeamChatView: View {
                 MentioningLine(spark: spark) { mentioning = nil }
             }
             HStack(spacing: 6) {
-                TextFieldLink(prompt: Text("Message the team")) {
+                TextFieldLink(prompt: Text(dmSpark.map { "Message \($0.name)" } ?? "Message the team")) {
                     Label("Message", systemImage: "mic.fill")
                         .frame(maxWidth: .infinity)
                 } onSubmit: { text in
                     Task { await say(text) }
                 }
-                .tint(team?.color ?? .accentColor)
-                mentionButton
+                .tint(dmSpark?.color ?? team?.color ?? .accentColor)
+                if dmSpark == nil { mentionButton }
             }
         }
         .padding(.top, 4)

@@ -8,8 +8,21 @@ your own computer. Nothing goes anywhere else.
 
 ## What it does
 
+- **Your spark on your wrist.** One spark sits on top of the first
+  screen, glowing in its colour: what it is doing, a mic to message it,
+  and a button to call it. Tap it for its messages. On the watch face,
+  three shortcuts: the spark (its messages), Message (straight to
+  speaking to it) and Call. Pick the spark in Settings, On your wrist.
 - **Chats.** Start a new chat by speaking, pick up any earlier one, and
   read the whole conversation, with Flash's steps folded into a line.
+  New chat first asks, as rows of circles, which project it works in,
+  whether it is a private chat (never kept, nothing learned from it) and
+  its permission mode (Ask first, Careful, Auto, and UltraAuto once it
+  is allowed in Flash). Three dots rise and fall while Flash types or
+  thinks.
+- **Projects.** Chats are grouped by project: the first screen lists the
+  projects with chats in them, each with its chats and a New chat that
+  starts there, and All chats shows them under their projects.
 - **Approvals.** When Flash asks before it does something, Allow or Deny
   it from your wrist. A turn that is going the wrong way can be stopped.
 - **Sparks.** See what each spark is doing and which ones need you.
@@ -42,7 +55,7 @@ your own computer. Nothing goes anywhere else.
   minute, or cancel it. When one goes off the watch shows it over
   everything and plays the jingle chosen in Flash's settings and taps your wrist until you Stop or Snooze, and it rings
   on time even with the app closed.
-- **A widget** for the watch face and the Smart Stack: your next timer
+- **Widgets** for the watch face and the Smart Stack: your next timer
   counting down with a ring that fills, or the next alarm, and "Ringing"
   while one rings. Tap it for the clock.
 - **The briefing**: each card to read, hear or put away.

@@ -345,12 +345,13 @@ struct Working: View {
             if !partial.isEmpty {
                 Markdown(text: partial)
             }
-            HStack(spacing: 6) {
-                ProgressView().frame(width: 14, height: 14).scaleEffect(0.6)
+            HStack(spacing: 8) {
+                Dots(color: .accentColor)
                 Text(partial.isEmpty && !thinking.isEmpty ? "Thinking" : "Working")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
+            .padding(.top, partial.isEmpty ? 0 : 2)
         }
     }
 }

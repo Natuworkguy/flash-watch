@@ -14,6 +14,11 @@ final class Flash: ObservableObject {
     @Published private(set) var chats: [ChatItem] = []
     @Published private(set) var sparks: [Spark] = []
     @Published private(set) var teams: [Team] = []
+    @Published private(set) var projects: [Project] = []
+    /// Flash's own permission mode: what a new chat goes by.
+    @Published private(set) var mode: Mode = .ask
+    /// Whether UltraAuto is turned on in Flash's settings.
+    @Published private(set) var ultraAllowed = false
     @Published private(set) var loaded = false
     /// Flash's timers and alarms, kept for the widget too.
     @Published private(set) var clock = ClockSnapshot.load()
@@ -46,6 +51,32 @@ final class Flash: ObservableObject {
         let current = Keychain.read("current")
         pairing = servers.first { $0.id == current } ?? servers.first
     }
+
+    #if DEBUG
+    /// Made-up chats, sparks and projects, for the screenshots CI takes.
+    func showDemo() {
+        let now = Date().timeIntervalSince1970
+        func chat(_ id: String, _ title: String, project: String = "", busy: Bool = false,
+                  ago: Double, incognito: Bool = false) -> ChatItem {
+            ChatItem(JSON(any: ["id": id, "title": title, "busy": busy, "project": project,
+                                "updated": now - ago, "incognito": incognito] as [String: Any]))
+        }
+        projects = [Project(id: "p1", name: "Open Road"), Project(id: "p2", name: "Website")]
+        chats = [
+            chat("c1", "Fix the car paint shader", project: "p1", busy: true, ago: 20),
+            chat("c2", "Plan the weekend", ago: 600, incognito: true),
+            chat("c3", "Landing page copy", project: "p2", ago: 3600),
+            chat("c4", "Wet street reflections", project: "p1", ago: 7200),
+        ]
+        var scout = Spark(JSON(any: ["id": "s1", "name": "Scout", "colour": "#d97757",
+                                     "status": "idle", "activity": "Read 12 new emails"] as [String: Any]))
+        scout.answering = UserDefaults.standard.bool(forKey: "FlashDemoWorking")
+        sparks = [scout]
+        mode = .careful
+        ultraAllowed = false
+        loaded = true
+    }
+    #endif
 
     // Pairing --------------------------------------------------------
 
@@ -125,6 +156,7 @@ final class Flash: ObservableObject {
         chats = []
         sparks = []
         teams = []
+        projects = []
         loaded = false
         problem = nil
     }
@@ -286,11 +318,19 @@ final class Flash: ObservableObject {
                 return spark
             }
             let newTeams = roster["teams"].array.map(Team.init)
+            let newProjects = state["projects"].array.map(Project.init)
+                .filter { !$0.id.isEmpty }
+            let newMode = Mode(rawValue: state["status"]["mode"].string) ?? .ask
+            let newUltra = state["status"]["ultra_allowed"].bool
             // Set only what changed: every set redraws what shows it, every
             // few seconds, on a watch.
             if newChats != chats { chats = newChats }
             if newSparks != sparks { sparks = newSparks }
             if newTeams != teams { teams = newTeams }
+            if newProjects != projects { projects = newProjects }
+            if newMode != mode { mode = newMode }
+            if newUltra != ultraAllowed { ultraAllowed = newUltra }
+            Companion.keep(self)
             if problem != nil { problem = nil }
             if !loaded { loaded = true }
             await refreshClock()
@@ -305,6 +345,7 @@ final class Flash: ObservableObject {
     }
 
     func spark(_ id: String) -> Spark? { sparks.first { $0.id == id } }
+    func project(_ id: String) -> Project? { projects.first { $0.id == id } }
     func team(_ id: String) -> Team? { teams.first { $0.id == id } }
 
     // Chats ----------------------------------------------------------
@@ -315,9 +356,20 @@ final class Flash: ObservableObject {
     }
 
     /// A new chat, with a spark when SPARK is one, and TEXT sent in it.
-    func startChat(_ text: String, spark: String = "") async throws -> String {
-        let made = try await run { try await $0.command("new", ["spark": spark]) }
+    /// It works in PROJECT when one is given, is kept off the record
+    /// when PRIVATE, and goes by MODE when that is not Flash's own.
+    func startChat(_ text: String, spark: String = "", project: String = "",
+                   incognito secret: Bool = false, mode chosen: Mode? = nil) async throws -> String {
+        var extra: [String: Any] = ["spark": spark]
+        if !project.isEmpty { extra["project"] = project }
+        if secret { extra["incognito"] = true }
+        let made = try await run { try await $0.command("new", extra) }
         let id = made["chat"].string
+        guard !id.isEmpty else { throw LinkError.refused("Flash didn't start the chat. Try again.") }
+        // Set before the first message, so the first reply goes by it.
+        if let chosen, chosen != mode {
+            try await run { try await $0.command("chat-mode", arg: chosen.rawValue, chat: id) }
+        }
         try await send(text, to: id)
         return id
     }

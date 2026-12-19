@@ -272,6 +272,25 @@ final class Flash: ObservableObject {
         }
     }
 
+    /// Turns the computer's tunnel off; its address is dropped once Flash
+    /// stops listing it.
+    func closePublicLink() async throws {
+        _ = try await run { try await $0.command("tunnel", arg: "off") }
+        // Its address stops working now: forget every address that isn't
+        // on the Wi-Fi or Flash's own, then learn the rest again.
+        let own = try? await run { try await $0.command("addresses") }
+        let still = Set((own?["addresses"].array ?? []).map(\.string))
+        if var now = pairing {
+            let kept = now.addresses.filter { FlashClient.isLocal($0) || still.contains($0) }
+            if !kept.isEmpty {
+                now.addresses = kept
+                if !kept.contains(now.address) { now.address = kept[0] }
+                save(now)
+            }
+        }
+        await syncAddresses(force: true)
+    }
+
     /// Turns on the computer's tunnel, if it is not on, and learns its
     /// address: Flash from anywhere, with nothing to type.
     func openPublicLink() async throws {
@@ -353,6 +372,11 @@ final class Flash: ObservableObject {
     func chat(_ id: String) async throws -> ChatDetail {
         let shown = try await run { try await $0.command("chat-view", chat: id) }
         return ChatDetail(shown["chat"])
+    }
+
+    /// CHAT's own permission mode, from now on.
+    func setMode(_ chosen: Mode, chat id: String) async throws {
+        _ = try await run { try await $0.command("chat-mode", arg: chosen.rawValue, chat: id) }
     }
 
     /// A new chat, with a spark when SPARK is one, and TEXT sent in it.

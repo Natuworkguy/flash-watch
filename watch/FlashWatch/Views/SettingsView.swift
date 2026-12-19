@@ -1,5 +1,6 @@
 import SwiftUI
 import WatchKit
+import WidgetKit
 
 /// Where Flash is reached, and how replies are read.
 struct SettingsView: View {
@@ -12,11 +13,14 @@ struct SettingsView: View {
     @AppStorage(Prefs.notifyFlash) private var notifyFlash = true
     @AppStorage(Prefs.shareLocation) private var shareLocation = false
     @AppStorage(Prefs.timerJingle) private var timerJingle = true
+    @AppStorage(ClockSnapshot.blankKey, store: ClockSnapshot.store) private var blankWhenNone = false
     @AppStorage(Companion.pref) private var companionPick = ""
     @AppStorage(Companion.facePref) private var openOnFace = false
     @ObservedObject private var locator = Locator.shared
     @State private var confirming = false
     @State private var opening = false
+    @State private var closingTunnel = false
+    @State private var askingTunnelOff = false
     @State private var problem: String?
 
     var body: some View {
@@ -61,6 +65,26 @@ struct SettingsView: View {
                         }
                     }
                     .disabled(opening)
+                } else {
+                    Button(role: .destructive) {
+                        askingTunnelOff = true
+                    } label: {
+                        if closingTunnel {
+                            HStack {
+                                ProgressView().frame(width: 18)
+                                Text("Turning off...").font(.footnote)
+                            }
+                        } else {
+                            Label("Turn off the tunnel", systemImage: "xmark.icloud")
+                        }
+                    }
+                    .disabled(closingTunnel)
+                    .confirmationDialog("Turn off the tunnel?", isPresented: $askingTunnelOff) {
+                        Button("Turn off", role: .destructive) { Task { await closeTunnel() } }
+                        Button("Cancel", role: .cancel) {}
+                    } message: {
+                        Text("Flash's public link stops working. Away from your Wi-Fi, the watch can't reach Flash until it's on again.")
+                    }
                 }
                 if let problem {
                     Text(problem)
@@ -139,10 +163,12 @@ struct SettingsView: View {
 
             Section {
                 Toggle("Play the jingle", isOn: $timerJingle)
+                Toggle("Blank widget with no timers", isOn: $blankWhenNone)
+                    .onChange(of: blankWhenNone) { WidgetCenter.shared.reloadAllTimelines() }
             } header: {
                 Text("Timers and alarms")
             } footer: {
-                Text("The jingle chosen in Flash's settings plays out of the watch while a timer or alarm rings. The wrist taps either way.")
+                Text("The jingle chosen in Flash's settings plays out of the watch while a timer or alarm rings. The wrist taps either way. With the blank widget on, the timer widget on your watch face shows nothing until a timer or alarm is set.")
             }
 
             Section("Replies") {
@@ -184,6 +210,19 @@ struct SettingsView: View {
             Button("Unpair", role: .destructive) { flash.unpair() }
         } message: {
             Text("You'll need a new code from that computer to pair again.")
+        }
+    }
+
+    private func closeTunnel() async {
+        closingTunnel = true
+        defer { closingTunnel = false }
+        do {
+            try await flash.closePublicLink()
+            problem = nil
+            WKInterfaceDevice.current().play(.success)
+        } catch {
+            problem = error.localizedDescription
+            WKInterfaceDevice.current().play(.failure)
         }
     }
 

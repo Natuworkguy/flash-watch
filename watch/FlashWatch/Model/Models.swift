@@ -13,6 +13,8 @@ struct ChatItem: Identifiable, Equatable, Hashable {
     var project: String
     /// Never kept on the computer, and nothing in it is learned from.
     var incognito: Bool
+    /// Its own permission mode, "" when it goes by Flash's.
+    var mode: String
 
     init(_ json: JSON) {
         id = json["id"].string
@@ -24,6 +26,7 @@ struct ChatItem: Identifiable, Equatable, Hashable {
         waiting = json["waiting"].array.map(\.string).filter { !$0.isEmpty }
         project = json["project"].string
         incognito = json["incognito"].bool
+        mode = json["mode"].string
     }
 
     var shownTitle: String { title.isEmpty ? "New chat" : title }

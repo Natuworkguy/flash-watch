@@ -54,6 +54,10 @@ struct ClockSnapshot: Codable, Equatable {
 
     // ----- kept in the app group, so the widget can read it -----
     static let key = "clock"
+    /// The watch face widget shows nothing at all while there are no
+    /// timers or alarms, when this is on.
+    static let blankKey = "clockBlankWhenNone"
+    static var blankWhenNone: Bool { store.bool(forKey: blankKey) }
 
     static var store: UserDefaults {
         let group = Bundle.main.object(forInfoDictionaryKey: "FlashAppGroup") as? String ?? ""

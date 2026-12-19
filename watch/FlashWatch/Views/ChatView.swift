@@ -81,6 +81,10 @@ struct ChatView: View {
     @State private var sending = false
     @State private var mentioning: Spark?
     @State private var choosingMention = false
+    @State private var choosingMode = false
+
+    /// What this chat goes by: its own mode, else Flash's.
+    private var mode: Mode { Mode(rawValue: chat?.item.mode ?? "") ?? flash.mode }
 
     private var busy: Bool { chat?.item.busy ?? false }
 
@@ -118,6 +122,16 @@ struct ChatView: View {
         }
         .navigationTitle(chat?.item.shownTitle ?? "Chat")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { choosingMode = true } label: {
+                    Image(systemName: mode.icon)
+                        .foregroundStyle(mode == .ultra ? Color.orange : Color.primary)
+                }
+                .accessibilityLabel("Permission: \(mode.name)")
+            }
+        }
+        .sheet(isPresented: $choosingMode) { modeSheet }
         .task { await follow() }
         .onAppear { flash.onScreen = id }
         .onDisappear {
@@ -161,6 +175,38 @@ struct ChatView: View {
             }
         }
         .padding(.top, 4)
+    }
+
+    /// How far this chat may go on its own: UltraAuto shows when it's
+    /// turned on in Flash's settings.
+    private var modeSheet: some View {
+        List {
+            ForEach(Mode.allCases.filter { $0 != .ultra || flash.ultraAllowed || mode == .ultra }) { each in
+                Button {
+                    choosingMode = false
+                    Task {
+                        do {
+                            try await flash.setMode(each, chat: id)
+                            WKInterfaceDevice.current().play(.click)
+                            await load()
+                        } catch { problem = error.localizedDescription }
+                    }
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: each.icon)
+                            .foregroundStyle(each == .ultra ? Color.orange : Color.accentColor)
+                            .frame(width: 20)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(each.name)
+                            Text(each.meaning).font(.caption2).foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 0)
+                        if each == mode { Image(systemName: "checkmark").font(.caption) }
+                    }
+                }
+            }
+        }
+        .navigationTitle("Permission")
     }
 
     /// Opens the list of sparks to @mention.

@@ -83,6 +83,15 @@ struct ClockWidgetView: View {
     let entry: ClockWidgetEntry
 
     var body: some View {
+        if entry.lead == nil && ClockSnapshot.blankWhenNone {
+            // Nothing set, and asked to stay out of the way: a blank spot.
+            Color.clear
+        } else {
+            shown
+        }
+    }
+
+    @ViewBuilder private var shown: some View {
         switch family {
         case .accessoryCircular: circular
         case .accessoryCorner: corner

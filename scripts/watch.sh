@@ -172,11 +172,6 @@ for d in {watches[0]["udid"]: watches[0], watches[-1]["udid"]: watches[-1]}.valu
         xcrun simctl launch "$udid" "$(bundle_id "$app")" >/dev/null
         sleep 6
         xcrun simctl io "$udid" screenshot "$shots/pair-${mm}mm.png" >/dev/null
-        # What a ringing timer looks like.
-        xcrun simctl terminate "$udid" "$(bundle_id "$app")" >/dev/null 2>&1 || true
-        xcrun simctl launch "$udid" "$(bundle_id "$app")" -FlashRinging YES >/dev/null
-        sleep 6
-        xcrun simctl io "$udid" screenshot "$shots/ringing-${mm}mm.png" >/dev/null
         # The first screen, with made-up chats: the spark on the wrist,
         # a chat at work, and chats grouped by project.
         for shot in "home:-FlashDemo YES" "home-working:-FlashDemo YES -FlashDemoWorking YES" \

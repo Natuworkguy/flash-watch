@@ -26,6 +26,8 @@ enum Notes {
     static let replyCategory = "flash.reply"
     /// A question: allowed or denied from the notification.
     static let askCategory = "flash.ask"
+    /// Flash's timers and alarms, with Stop and Snooze.
+    static let clockCategory = "clock"
 
     /// What each kind of notification offers.
     static func register() {
@@ -36,12 +38,16 @@ enum Notes {
                                                   textInputPlaceholder: "Reply to Flash")
         let allow = UNNotificationAction(identifier: "allow", title: "Allow", options: [])
         let deny = UNNotificationAction(identifier: "deny", title: "Deny", options: [.destructive])
+        let stop = UNNotificationAction(identifier: "stop", title: "Stop", options: [])
+        let snooze = UNNotificationAction(identifier: "snooze", title: "Snooze", options: [])
         UNUserNotificationCenter.current().setNotificationCategories([
             UNNotificationCategory(identifier: callCategory, actions: [answer, decline],
                                    intentIdentifiers: [], options: []),
             UNNotificationCategory(identifier: replyCategory, actions: [reply],
                                    intentIdentifiers: [], options: []),
             UNNotificationCategory(identifier: askCategory, actions: [allow, deny],
+                                   intentIdentifiers: [], options: []),
+            UNNotificationCategory(identifier: clockCategory, actions: [stop, snooze],
                                    intentIdentifiers: [], options: []),
         ])
     }
@@ -223,6 +229,19 @@ final class NoteDelegate: NSObject, ObservableObject, UNUserNotificationCenterDe
                 } else {
                     // Answer, or a tap on it: picked up, if it still rings.
                     Calls.shared.answerFromNote(ring)
+                }
+                completionHandler()
+            }
+            return
+        }
+        // A timer or alarm of Flash's: Stop or Snooze it in Flash, so it stops everywhere.
+        if response.notification.request.content.categoryIdentifier == Notes.clockCategory {
+            let id = info["clock"] as? String ?? ""
+            let action = response.actionIdentifier
+            Task { @MainActor in
+                if ["stop", "snooze"].contains(action), !id.isEmpty {
+                    let flash = Flash()
+                    if flash.pairing != nil { try? await flash.clockAct(action, ["id": id]) }
                 }
                 completionHandler()
             }

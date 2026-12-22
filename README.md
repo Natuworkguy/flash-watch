@@ -26,7 +26,7 @@ your own computer. Nothing goes anywhere else.
   your fingers to answer a call.
 - **Ask Flash out loud.** Say "Ask Flash" or "Talk to Flash" to the
   watch, with nothing to set up. In the Shortcuts app: Ask Flash (its
-  reply is said back), Talk to Flash, Start a Flash Timer, and Play or
+  reply is said back), Talk to Flash, and Play or
   Pause Flash's Music. On an Ultra, any of them can go on the Action
   button: Settings, Action Button, Shortcut.
 - **Answer from the notification.** A reply's notification has Reply,
@@ -74,14 +74,12 @@ your own computer. Nothing goes anywhere else.
   the app is open it rings at once; closed, a call still ringing when
   watchOS lets the app check comes as a notification with Answer and
   Decline, and one that rang out as a missed call.
-- **Timers and alarms.** Ask Flash for one, from the wrist or anywhere:
-  "set a timer for 10 minutes", "wake me at 6:45". Each counts down live with its ring; pause it, give it another
-  minute, or cancel it. When one goes off the watch shows it over
-  everything and plays the jingle chosen in Flash's settings and taps your wrist until you Stop or Snooze, and it rings
-  on time even with the app closed.
-- **Widgets** for the watch face and the Smart Stack: your next timer
-  counting down with a ring that fills, or the next alarm, and "Ringing"
-  while one rings. Tap it for the clock.
+- **Timers and alarms ring as the watch's own.** Ask Flash for one, from the wrist or anywhere:
+  "set a timer for 10 minutes", "wake me at 6:45". The app has no timer screen of its own: the next one rings as
+  the watch's own alarm, with watchOS's alarm alert and its Stop, even with the app closed, and the rest as
+  notifications with Stop and Snooze. Stop or Snooze one here and it stops in Flash, everywhere. When your iPhone
+  rings Flash's timers as its own alarms, their alert comes to the watch and the watch leaves the ringing to it.
+- **Widgets** for the watch face and the Smart Stack: the spark on your wrist, and Talk.
 - **The briefing**: each card to read, hear or put away.
 - **A tap on the wrist** when Flash finishes a reply or a spark posts in
   the chat you have open.

@@ -29,9 +29,6 @@ final class Flash: ObservableObject {
     @Published private(set) var clockHeard = false
     /// What plays on the computer now, if anything.
     @Published private(set) var playing: NowPlaying?
-    /// Rings closed on the watch: they stop coming over everything, and
-    /// still show on the Clock page with Stop and Snooze.
-    @Published private(set) var quieted: Set<String> = []
     /// Why the last refresh failed, while it keeps failing.
     @Published var problem: String?
     /// Said on the pairing screen when the computer signed this watch out.
@@ -574,11 +571,6 @@ final class Flash: ObservableObject {
         take(answer)
     }
 
-    /// What rings over everything now: nothing while the iPhone rings them.
-    var ringingHere: [ClockEntry] {
-        clockHeard && !leftToPhone ? clock.ringing.filter { !quieted.contains($0.id) } : []
-    }
-
     /// Whether Flash says an iPhone rings its timers and alarms as its own
     /// alarms, whose alert comes to this watch.
     @Published private(set) var phoneRings = false
@@ -589,23 +581,7 @@ final class Flash: ObservableObject {
     /// The ringing left to the iPhone (Settings, Timers and alarms).
     var leftToPhone: Bool { phoneRings && UserDefaults.standard.bool(forKey: Prefs.leaveToPhone) }
 
-    /// Closes what rings over everything, on the watch only: with Flash
-    /// out of reach, Stop and Snooze can't, and nothing else could.
-    func quiet() {
-        quieted.formUnion(clock.ringing.map(\.id))
-    }
-
-    /// The timer jingle Flash plays, for the watch to play too.
-    func jingle() async throws -> (audio: Data, kind: String) {
-        let got = try await run { try await $0.command("jingle") }
-        guard let audio = Data(base64Encoded: got["audio"].string), !audio.isEmpty else {
-            throw LinkError.refused("Flash sent no jingle.")
-        }
-        return (audio, got["kind"].string)
-    }
-
     private func take(_ answer: JSON) {
-        Jingle.shared.follow(answer["jingle"].string, flash: self)
         let skew = answer["now"].double > 0 ? Date().timeIntervalSince1970 - answer["now"].double : 0
         let at = { (secs: Double) -> Date? in secs > 0 ? Date(timeIntervalSince1970: secs + skew) : nil }
         let items = answer["items"].array.map { j -> ClockEntry in
@@ -622,9 +598,6 @@ final class Flash: ObservableObject {
         if !clockHeard { clockHeard = true }
         let phone = answer["ringers"].array.contains { $0["kind"].string == "system" }
         if phone != phoneRings { phoneRings = phone }
-        // One that stopped and rings again later rings again here too.
-        let still = quieted.intersection(next.ringing.map(\.id))
-        if still != quieted { quieted = still }
         WristAlarm.shared.heard(items)
         // The next one as the watch's own alarm, unless the iPhone rings them.
         let left = leftToPhone
@@ -641,7 +614,6 @@ final class Flash: ObservableObject {
         let wasRinging = Set(clock.ringing.map(\.id))
         clock = next
         next.save()
-        WidgetCenter.shared.reloadAllTimelines()
         Self.scheduleRings(left ? [] : items, covered: covered)
         if !left, !Set(next.ringing.map(\.id)).subtracting(wasRinging).isEmpty {
             WKInterfaceDevice.current().play(.notification)
@@ -665,11 +637,10 @@ final class Flash: ObservableObject {
                 let content = UNMutableNotificationContent()
                 content.title = item.title
                 content.body = item.isTimer ? "Time's up." : "It's \(item.time)."
-                // watchOS plays only its own sound for a notification; the jingle chosen in Flash plays
-                // once the watch shows the ringing timer.
+                // The watch's own alarm sound and taps, with Stop and Snooze on it (Notes.clockCategory).
                 content.sound = .defaultCritical
                 content.interruptionLevel = .timeSensitive
-                content.categoryIdentifier = "clock"
+                content.categoryIdentifier = Notes.clockCategory
                 content.userInfo = ["clock": item.id]
                 // The one the watch's own alarm rings comes a few seconds after, in case watchOS didn't start it;
                 // the alarm takes it back as it starts.

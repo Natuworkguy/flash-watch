@@ -55,16 +55,12 @@ struct RootView: View {
     @EnvironmentObject private var flash: Flash
     @Environment(\.scenePhase) private var phase
     @EnvironmentObject private var calls: Calls
+    @ObservedObject private var wrist = WristAlarm.shared
 
     var body: some View {
         Group {
             #if DEBUG
-            if UserDefaults.standard.bool(forKey: "FlashRinging") {
-                RingingView(sample: ClockEntry(
-                    id: "sample", kind: "timer", title: "Pasta water", length: 600, ends: nil,
-                    remaining: 0, paused: false, ringing: Date().addingTimeInterval(-12), time: "",
-                    repeatText: "", on: true, due: nil))
-            } else if UserDefaults.standard.bool(forKey: "FlashDemo") {
+            if UserDefaults.standard.bool(forKey: "FlashDemo") {
                 home.onAppear { flash.showDemo() }
             } else if flash.pairing == nil {
                 NavigationStack { PairView() }
@@ -102,13 +98,14 @@ struct RootView: View {
 
     private var home: some View {
         HomeView()
-            // A timer or alarm ringing comes over everything,
-            // until it stops or is closed here.
-            .fullScreenCover(isPresented: Binding(
-                get: { !flash.ringingHere.isEmpty && !calls.showing },
-                set: { if !$0 { flash.quiet() } }
+            // The watch's own alarm, ringing with the app open: watchOS puts up its alert only with the app closed,
+            // so the same Stop and Snooze come up here, as an alert of the system's own.
+            .alert(wrist.showing ?? "", isPresented: Binding(
+                get: { wrist.showing != nil && !calls.showing },
+                set: { _ in }
             )) {
-                RingingView().environmentObject(flash)
+                Button("Stop") { wrist.press("stop") }
+                Button("Snooze") { wrist.press("snooze") }
             }
     }
 }
@@ -117,7 +114,6 @@ struct RootView: View {
 enum Route: Hashable {
     case chat(String)
     case sparks
-    case clock
     case spark(String)
     case teams
     case team(String)

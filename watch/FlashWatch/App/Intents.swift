@@ -48,30 +48,6 @@ struct TalkToFlashIntent: AppIntent {
     }
 }
 
-/// A timer of Flash's: it rings on the watch and everywhere else Flash is.
-struct FlashTimerIntent: AppIntent {
-    static var title: LocalizedStringResource = "Start a Flash Timer"
-    static var description = IntentDescription("Starts one of Flash's timers, which rings everywhere Flash is.")
-
-    @Parameter(title: "Minutes", default: 5, inclusiveRange: (1, 600))
-    var minutes: Int
-
-    @MainActor
-    func perform() async throws -> some IntentResult & ProvidesDialog {
-        let flash = Flash()
-        guard flash.pairing != nil else {
-            return .result(dialog: "Open Flash on the watch and pair it with your computer first.")
-        }
-        do {
-            try await flash.clockAct("timer", ["length": "\(minutes * 60)s"])
-            return .result(dialog: IntentDialog(stringLiteral: minutes == 1
-                ? "A 1 minute timer is on." : "A \(minutes) minute timer is on."))
-        } catch {
-            return .result(dialog: IntentDialog(stringLiteral: error.localizedDescription))
-        }
-    }
-}
-
 /// Plays or pauses what plays on the computer.
 struct FlashPlayPauseIntent: AppIntent {
     static var title: LocalizedStringResource = "Play or Pause Flash's Music"
@@ -105,9 +81,6 @@ struct FlashShortcuts: AppShortcutsProvider {
         AppShortcut(intent: TalkToFlashIntent(),
                     phrases: ["Talk to \(.applicationName)", "Open \(.applicationName) listening"],
                     shortTitle: "Talk to Flash", systemImageName: "waveform")
-        AppShortcut(intent: FlashTimerIntent(),
-                    phrases: ["Start a \(.applicationName) timer"],
-                    shortTitle: "Flash timer", systemImageName: "timer")
         AppShortcut(intent: FlashPlayPauseIntent(),
                     phrases: ["Pause \(.applicationName) music", "Play \(.applicationName) music"],
                     shortTitle: "Play or pause", systemImageName: "playpause.fill")

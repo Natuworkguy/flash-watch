@@ -56,7 +56,7 @@ targets:
             CFBundleURLSchemes: [flashwatch]
     scheme: {}
 
-  # Flash's next timer or alarm on the watch face and in the Smart Stack.
+  # The spark on your wrist and Talk, on the watch face and in the Smart Stack.
   FlashWidgets:
     type: app-extension
     platform: watchOS

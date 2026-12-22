@@ -1,10 +1,8 @@
 import Foundation
 
-/// Flash's timers and alarms as the watch last heard them: what the app's
-/// Clock page shows, what rings on the wrist, and what the widget on the
-/// watch face counts down. The app writes it to the app group whenever
-/// Flash's clock changes; the widget only reads it, and counts the seconds
-/// itself, so it stays live with nothing fetched.
+/// Flash's timers and alarms as the watch last heard them: what rings on
+/// the wrist, as the watch's own alarm and its notifications. The app has
+/// no screen of its own for them; they are set by asking Flash.
 struct ClockEntry: Codable, Identifiable, Equatable, Hashable {
     var id: String
     var kind: String            // "timer" or "alarm"
@@ -52,12 +50,8 @@ struct ClockSnapshot: Codable, Equatable {
             ?? items.filter { !$0.isTimer && $0.on }.min { ($0.due ?? .distantFuture) < ($1.due ?? .distantFuture) }
     }
 
-    // ----- kept in the app group, so the widget can read it -----
+    // ----- kept in the app group, so it is there on the next launch -----
     static let key = "clock"
-    /// The watch face widget shows nothing at all while there are no
-    /// timers or alarms, when this is on.
-    static let blankKey = "clockBlankWhenNone"
-    static var blankWhenNone: Bool { store.bool(forKey: blankKey) }
 
     static var store: UserDefaults {
         let group = Bundle.main.object(forInfoDictionaryKey: "FlashAppGroup") as? String ?? ""

@@ -9,8 +9,11 @@ import WatchKit
 /// as notifications. A Stop on the alert is told to Flash, so the computer
 /// and the phone stop too; one stopped anywhere else goes quiet here.
 @MainActor
-final class WristAlarm: NSObject, WKExtendedRuntimeSessionDelegate {
+final class WristAlarm: NSObject, ObservableObject, WKExtendedRuntimeSessionDelegate {
     static let shared = WristAlarm()
+
+    /// What rings now, by its title, for the alert the open app shows.
+    @Published private(set) var showing: String?
 
     private var session: WKExtendedRuntimeSession?
     /// Which of Flash's it is set for, and when.
@@ -35,7 +38,9 @@ final class WristAlarm: NSObject, WKExtendedRuntimeSessionDelegate {
         }
     }
     /// Rings now.
-    private var ringing = false
+    private var ringing = false {
+        didSet { if !ringing, showing != nil { showing = nil } }
+    }
     /// Ended here: a Stop told to Flash already, or nothing to ring.
     private var endedHere = false
     private var looking: Timer?
@@ -107,6 +112,14 @@ final class WristAlarm: NSObject, WKExtendedRuntimeSessionDelegate {
         }
     }
 
+    /// Stop or Snooze, pressed on the open app's alert: Flash does it everywhere.
+    func press(_ action: String) {
+        guard let id = planned?.id else { end(); return }
+        let flash = self.flash
+        end()
+        Task { try? await flash?.clockAct(action, ["id": id]) }
+    }
+
     private func end() {
         endedHere = true
         ringing = false
@@ -155,6 +168,9 @@ final class WristAlarm: NSObject, WKExtendedRuntimeSessionDelegate {
 
     private func ring(_ started: WKExtendedRuntimeSession) {
         ringing = true
+        if let id = planned?.id {
+            showing = flash?.clock.items.first { $0.id == id }?.title ?? "Timer"
+        }
         tapping.on = true
         if let id = planned?.id { Flash.takeBackRing(id) }
         let tapping = self.tapping

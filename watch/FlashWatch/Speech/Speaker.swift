@@ -15,8 +15,6 @@ enum Prefs {
     static let notifyFlash = "notifyFlash"
     /// The watch's location, told to Flash. Off unless turned on.
     static let shareLocation = "shareLocation"
-    /// The timer jingle plays out of the watch, as well as tapping the wrist.
-    static let timerJingle = "timerJingle"
     /// The Talk button: the watch's microphone, heard by Flash's own
     /// listening model on the computer.
     static let flashEar = "flashEar"

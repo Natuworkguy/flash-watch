@@ -41,11 +41,8 @@ struct HomeView: View {
             #endif
             Notes.ask()
         }
-        // The widgets, tapped: the clock, or the spark on the wrist.
+        // The widgets, tapped: the spark on the wrist, or Talk.
         .onOpenURL { url in
-            if url.host == "clock" {
-                path.append(Route.clock)
-            }
             if url.host == "companion" { follow(url) }
             if url.host == "talk" { talk() }
         }
@@ -144,9 +141,6 @@ struct HomeView: View {
                     NavigationLink(value: Route.briefing) {
                         Row(title: "Briefing", icon: "newspaper")
                     }
-                    NavigationLink(value: Route.clock) {
-                        ClockHomeRow(lead: flash.clock.lead)
-                    }
                     NavigationLink(value: Route.sparks) {
                         Row(title: "Sparks", icon: "sparkles",
                             count: flash.sparks.filter(\.needsYou).count,
@@ -208,7 +202,6 @@ struct HomeView: View {
                 case .teams: TeamsView()
                 case .team(let id): TeamChatView(id: id)
                 case .briefing: BriefingView()
-                case .clock: ClockView()
                 case .settings: SettingsView()
                 case .player: PlayerView()
                 }
@@ -454,32 +447,5 @@ struct ChatsView: View {
             }
         }
         .navigationTitle("Chats")
-    }
-}
-
-/// The clock's row on the first screen: what rings, or the next countdown.
-struct ClockHomeRow: View {
-    let lead: ClockEntry?
-
-    var body: some View {
-        HStack {
-            Label("Clock", systemImage: lead?.isTimer == false ? "alarm" : "timer")
-            Spacer()
-            if let lead {
-                if lead.ringing != nil {
-                    Text("Ringing").foregroundStyle(.orange)
-                } else if let span = lead.span {
-                    Text(timerInterval: span, countsDown: true)
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: 60, alignment: .trailing)
-                } else {
-                    Text(lead.isTimer ? ClockSnapshot.clockText(lead.remaining) : lead.time)
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                }
-            }
-        }
-        .font(.body)
     }
 }

@@ -52,6 +52,8 @@ struct CompanionSnapshot: Codable, Equatable {
     static let openURL = URL(string: "flashwatch://companion")!
     static let messageURL = URL(string: "flashwatch://companion/message")!
     static let callURL = URL(string: "flashwatch://companion/call")!
+    /// Flash, open and listening.
+    static let talkURL = URL(string: "flashwatch://talk")!
 }
 
 /// A spark's glow: a round of its colour, lit from one side, with its

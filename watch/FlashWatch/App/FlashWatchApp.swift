@@ -15,6 +15,8 @@ struct FlashWatchApp: App {
             Prefs.notifyReplies: true,
             Prefs.notifyFlash: true,
             Prefs.shareLocation: false,
+            Prefs.flashEar: true,
+            Prefs.handsFree: true,
         ])
         UNUserNotificationCenter.current().delegate = NoteDelegate.shared
         Notes.register()
@@ -112,4 +114,5 @@ enum Route: Hashable {
     case project(String)
     case briefing
     case settings
+    case player
 }

@@ -55,6 +55,8 @@ private struct Incoming: View {
                 RoundButton(icon: "phone.fill", color: .green, label: "Answer") {
                     Task { await calls.answer() }
                 }
+                // A double tap of your fingers picks up.
+                .doubleTapPrimary()
             }
             .padding(.bottom, 2)
         }
@@ -67,6 +69,9 @@ private struct Talking: View {
     let on: OnCall
     @EnvironmentObject private var calls: Calls
     @EnvironmentObject private var flash: Flash
+    @AppStorage(Prefs.flashEar) private var flashEar = true
+    @AppStorage(Prefs.handsFree) private var handsFree = true
+    @ObservedObject private var ear = Ear.shared
 
     private var color: Color { flash.spark(on.spark)?.color ?? .accentColor }
 
@@ -104,22 +109,43 @@ private struct Talking: View {
                     RoundButton(icon: "phone.down.fill", color: .red, label: "Hang up") {
                         calls.hangUp()
                     }
-                    TextFieldLink(prompt: Text("Say something")) {
-                        Image(systemName: "mic.fill")
-                            .font(.title3)
-                            .frame(width: 46, height: 46)
-                            .background(Color.accentColor, in: Circle())
-                            .foregroundStyle(.black)
-                    } onSubmit: { text in
-                        calls.talk(text)
+                    if flashEar {
+                        TalkButton(size: 46, primary: true) { words in
+                            calls.talk(words)
+                        }
+                        .disabled(on.call.isEmpty)
+                    } else {
+                        TextFieldLink(prompt: Text("Say something")) {
+                            Image(systemName: "mic.fill")
+                                .font(.title3)
+                                .frame(width: 46, height: 46)
+                                .background(Color.accentColor, in: Circle())
+                                .foregroundStyle(.black)
+                        } onSubmit: { text in
+                            calls.talk(text)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Talk")
+                        .disabled(on.call.isEmpty)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Talk")
-                    .disabled(on.call.isEmpty)
                 }
             }
         }
         .padding(.horizontal, 6)
+        // Hands free: once the spark has had its say, the microphone opens
+        // by itself, and what you say goes once you stop. Nothing said, it
+        // waits for a tap.
+        .onChange(of: on.status) {
+            if on.status == .listening, flashEar, handsFree, !on.call.isEmpty, !ear.busy {
+                Task {
+                    if let words = await ear.listen(flash), calls.call?.status != .ended {
+                        calls.talk(words)
+                    }
+                }
+            }
+            if on.status == .ended { ear.drop() }
+        }
+        .onDisappear { ear.drop() }
     }
 
     private var status: String {

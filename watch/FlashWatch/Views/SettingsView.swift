@@ -12,6 +12,8 @@ struct SettingsView: View {
     @AppStorage(Prefs.notifyReplies) private var notifyReplies = true
     @AppStorage(Prefs.notifyFlash) private var notifyFlash = true
     @AppStorage(Prefs.shareLocation) private var shareLocation = false
+    @AppStorage(Prefs.flashEar) private var flashEar = true
+    @AppStorage(Prefs.handsFree) private var handsFree = true
     @AppStorage(Prefs.timerJingle) private var timerJingle = true
     @AppStorage(ClockSnapshot.blankKey, store: ClockSnapshot.store) private var blankWhenNone = false
     @AppStorage(Companion.pref) private var companionPick = ""
@@ -166,6 +168,18 @@ struct SettingsView: View {
                 Text("Timers and alarms")
             } footer: {
                 Text("The jingle chosen in Flash's settings plays out of the watch while a timer or alarm rings. The wrist taps either way. With the blank widget on, the timer widget on your watch face shows nothing until a timer or alarm is set.")
+            }
+
+            Section {
+                Toggle("Talk with Flash's ear", isOn: $flashEar)
+                if flashEar {
+                    Toggle("Hands-free calls", isOn: $handsFree)
+                }
+                Note(Text(flashEar
+                     ? "Talk sends what you say to Flash on your computer, which hears it with its own listening model and stops when you do. Double tap your fingers to start. On a call, hands free opens the mic when it's your turn."
+                     : "Off, Reply uses the watch's own dictation."))
+            } header: {
+                Text("Talking")
             }
 
             Section("Replies") {

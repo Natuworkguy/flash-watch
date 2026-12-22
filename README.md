@@ -13,6 +13,30 @@ your own computer. Nothing goes anywhere else.
   and a button to call it. Tap it for its messages. On the watch face,
   three shortcuts: the spark (its messages), Message (straight to
   speaking to it) and Call. Pick the spark in Settings, On your wrist.
+- **Talk to Flash.** Tap Talk (or double tap your fingers on a watch
+  that has it) and just speak: the watch records you and Flash on your
+  computer hears it with its own listening model, the one its page and
+  voice mode use, then sends it once you stop talking. Talk to Flash on
+  the first screen starts a new chat this way, and the Talk shortcut on
+  the watch face opens Flash already listening. Typing, Scribble and the
+  watch's own dictation are one tap away beside it. Off in Settings,
+  Talking, Reply goes back to the watch's dictation.
+- **Hands-free calls.** On a call with a spark, the mic opens by itself
+  when it's your turn, and what you say goes once you stop. Double tap
+  your fingers to answer a call.
+- **Ask Flash out loud.** Say "Ask Flash" or "Talk to Flash" to the
+  watch, with nothing to set up. In the Shortcuts app: Ask Flash (its
+  reply is said back), Talk to Flash, Start a Flash Timer, and Play or
+  Pause Flash's Music. On an Ultra, any of them can go on the Action
+  button: Settings, Action Button, Shortcut.
+- **Answer from the notification.** A reply's notification has Reply,
+  by voice or Scribble, and a question's has Allow and Deny, with no
+  need to open the app.
+- **The remote.** While something plays on your computer (Flash's own
+  player, or a music app on a Mac), it shows on the first screen. Open
+  it for play and pause, the song before and after, and the volume on
+  the Digital Crown, with a tick on your wrist for each step. A double
+  tap of your fingers plays or pauses.
 - **Chats.** Start a new chat by speaking, pick up any earlier one, and
   read the whole conversation, with Flash's steps folded into a line.
   New chat first asks, as rows of circles, which project it works in,

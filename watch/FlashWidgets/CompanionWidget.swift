@@ -44,6 +44,50 @@ struct CompanionCallWidget: Widget {
     }
 }
 
+/// Talk to Flash from the watch face: Flash opens listening, and what you
+/// say starts a chat.
+struct TalkWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "FlashTalk", provider: CompanionProvider()) { _ in
+            TalkShortcut()
+                .containerBackground(.fill.tertiary, for: .widget)
+                .widgetURL(CompanionSnapshot.talkURL)
+        }
+        .configurationDisplayName("Talk to Flash")
+        .description("Flash opens listening. Say it, and it starts a chat.")
+        .supportedFamilies([.accessoryCircular, .accessoryCorner, .accessoryInline])
+    }
+}
+
+/// The waveform on a round, "Talk to Flash" around a corner.
+struct TalkShortcut: View {
+    @Environment(\.widgetFamily) private var family
+
+    var body: some View {
+        switch family {
+        case .accessoryCorner:
+            Image(systemName: "waveform")
+                .font(.system(size: 20, weight: .semibold))
+                .widgetLabel { Text("Talk to Flash") }
+        case .accessoryInline:
+            Label("Talk to Flash", systemImage: "waveform")
+        default:
+            ZStack {
+                AccessoryWidgetBackground()
+                VStack(spacing: 1) {
+                    Image(systemName: "waveform")
+                        .font(.system(size: 18, weight: .semibold))
+                    Text("Talk")
+                        .font(.system(size: 9, weight: .semibold))
+                        .lineLimit(1)
+                }
+            }
+            .widgetAccentable()
+            .accessibilityLabel("Talk to Flash")
+        }
+    }
+}
+
 struct CompanionEntry: TimelineEntry {
     let date: Date
     let spark: CompanionSnapshot

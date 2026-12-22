@@ -25,6 +25,8 @@ final class Flash: ObservableObject {
     /// Whether Flash has told the clock since the app opened. What was
     /// saved before may ring no more, so it rings nothing until then.
     @Published private(set) var clockHeard = false
+    /// What plays on the computer now, if anything.
+    @Published private(set) var playing: NowPlaying?
     /// Rings closed on the watch: they stop coming over everything, and
     /// still show on the Clock page with Stop and Snooze.
     @Published private(set) var quieted: Set<String> = []
@@ -353,6 +355,7 @@ final class Flash: ObservableObject {
             if problem != nil { problem = nil }
             if !loaded { loaded = true }
             await refreshClock()
+            await refreshPlaying()
         } catch LinkError.unreachable {
             // Out of the house, or the computer asleep: nothing to fix,
             // so nothing alarming. What it said last stays on screen.
@@ -372,6 +375,27 @@ final class Flash: ObservableObject {
     func chat(_ id: String) async throws -> ChatDetail {
         let shown = try await run { try await $0.command("chat-view", chat: id) }
         return ChatDetail(shown["chat"])
+    }
+
+    /// The reply CHAT gives to what was just sent, once its turn ends; nil
+    /// if it is still working after WAIT.
+    func reply(in chat: String, within wait: Duration) async throws -> String? {
+        let clock = ContinuousClock()
+        let deadline = clock.now + wait
+        // A moment for the turn to start, so "not busy" means done.
+        try? await Task.sleep(for: .seconds(1.5))
+        while clock.now < deadline {
+            let shown = try await self.chat(chat)
+            if !shown.item.busy {
+                let last = shown.log.last(where: { ["assistant", "user", "error"].contains($0["type"].string) })
+                let kind = last?["type"].string ?? ""
+                let text = last?["text"].string ?? ""
+                if kind == "assistant" { return text }
+                if kind == "error" { throw LinkError.refused(text.isEmpty ? "Flash ran into a problem." : text) }
+            }
+            try? await Task.sleep(for: .seconds(1))
+        }
+        return nil
     }
 
     /// CHAT's own permission mode, from now on.
@@ -600,7 +624,34 @@ final class Flash: ObservableObject {
         try await run { try await $0.command("briefing-dismiss", arg: id) }
     }
 
+    // Music ----------------------------------------------------------
+
+    /// What Flash plays itself, or a music app on the computer plays.
+    func refreshPlaying() async {
+        guard let answer = try? await run({ try await $0.command("music-now") }) else { return }
+        let now = NowPlaying(answer["now"])
+        if now != playing { playing = now }
+    }
+
+    /// pause, resume, previous, next, seek or volume (VALUE, 0 to 100).
+    func musicDo(_ action: String, value: Double? = nil) async throws {
+        var extra: [String: Any] = [:]
+        if let value { extra["value"] = value }
+        let answer = try await run { try await $0.command("music-player", arg: action, extra) }
+        let now = NowPlaying(answer["now"])
+        if now != playing { playing = now }
+    }
+
     // Voice ----------------------------------------------------------
+
+    /// What PCM (16 kHz mono 16-bit) says, heard by the listening model on
+    /// the computer: the one Flash's own page and voice mode use.
+    func hear(_ pcm: Data) async throws -> String {
+        let heard = try await run {
+            try await $0.slow.post("/api/voice/hear", ["data": pcm.base64EncodedString()])
+        }
+        return heard["text"].string
+    }
 
     /// TEXT in Flash's own voice, as a WAV, when the computer has one:
     /// in SPARK's own voice when a spark says it.

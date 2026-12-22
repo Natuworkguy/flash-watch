@@ -15,6 +15,7 @@ struct FlashWidgets: WidgetBundle {
         CompanionWidget()
         CompanionMessageWidget()
         CompanionCallWidget()
+        TalkWidget()
     }
 }
 

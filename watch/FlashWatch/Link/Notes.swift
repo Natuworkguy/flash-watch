@@ -22,14 +22,57 @@ enum Notes {
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
     }
 
-    /// What a call's notification offers.
+    /// A reply: answered from the notification, by voice or Scribble.
+    static let replyCategory = "flash.reply"
+    /// A question: allowed or denied from the notification.
+    static let askCategory = "flash.ask"
+
+    /// What each kind of notification offers.
     static func register() {
         let answer = UNNotificationAction(identifier: "answer", title: "Answer", options: [.foreground])
         let decline = UNNotificationAction(identifier: "decline", title: "Decline", options: [.destructive])
+        let reply = UNTextInputNotificationAction(identifier: "reply", title: "Reply", options: [],
+                                                  textInputButtonTitle: "Send",
+                                                  textInputPlaceholder: "Reply to Flash")
+        let allow = UNNotificationAction(identifier: "allow", title: "Allow", options: [])
+        let deny = UNNotificationAction(identifier: "deny", title: "Deny", options: [.destructive])
         UNUserNotificationCenter.current().setNotificationCategories([
             UNNotificationCategory(identifier: callCategory, actions: [answer, decline],
                                    intentIdentifiers: [], options: []),
+            UNNotificationCategory(identifier: replyCategory, actions: [reply],
+                                   intentIdentifiers: [], options: []),
+            UNNotificationCategory(identifier: askCategory, actions: [allow, deny],
+                                   intentIdentifiers: [], options: []),
         ])
+    }
+
+    /// A notification's button, pressed without opening the app: a reply
+    /// sent to its chat, or its chat's waiting question answered.
+    static func act(_ action: String, chat: String, text: String) async {
+        guard !chat.isEmpty else { return }
+        let flash = Flash()
+        guard flash.pairing != nil else { return }
+        do {
+            switch action {
+            case "reply":
+                let said = Mentions.resolve(text, sparks: [])
+                try await flash.send(said, to: chat)
+                WKInterfaceDevice.current().play(.success)
+            case "allow", "deny":
+                // The question still open in that chat, newest first.
+                let shown = try await flash.chat(chat)
+                let answered = Set(shown.log.filter { $0["type"].string == "answered" }.map { $0["id"].string })
+                guard let ask = shown.log.last(where: {
+                    $0["type"].string == "ask" && !answered.contains($0["id"].string)
+                }) else { return }
+                try await flash.answer(ask["id"].string, yes: action == "allow")
+                WKInterfaceDevice.current().play(action == "allow" ? .success : .failure)
+            default:
+                break
+            }
+        } catch {
+            WKInterfaceDevice.current().play(.failure)
+        }
     }
 
     /// Shows what came since the last look. QUIET is the chat on screen,
@@ -98,6 +141,14 @@ enum Notes {
         content.sound = .default
         content.threadIdentifier = note["chat"].string.isEmpty ? "flash" : note["chat"].string
         content.userInfo = ["chat": note["chat"].string]
+        // About a chat: answered from the notification itself.
+        if !note["chat"].string.isEmpty {
+            switch note["kind"].string {
+            case "reply": content.categoryIdentifier = replyCategory
+            case "ask": content.categoryIdentifier = askCategory
+            default: break
+            }
+        }
         let request = UNNotificationRequest(identifier: "flash.\(note["id"].int).\(Date().timeIntervalSince1970)",
                                             content: content, trigger: nil)
         UNUserNotificationCenter.current().add(request)
@@ -178,6 +229,15 @@ final class NoteDelegate: NSObject, ObservableObject, UNUserNotificationCenterDe
             return
         }
         let chat = response.notification.request.content.userInfo["chat"] as? String ?? ""
+        let action = response.actionIdentifier
+        if ["reply", "allow", "deny"].contains(action) {
+            let text = (response as? UNTextInputNotificationResponse)?.userText ?? ""
+            Task { @MainActor in
+                await Notes.act(action, chat: chat, text: text)
+                completionHandler()
+            }
+            return
+        }
         DispatchQueue.main.async {
             if !chat.isEmpty { self.opened = chat }
             completionHandler()

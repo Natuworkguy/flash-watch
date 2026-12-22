@@ -13,7 +13,11 @@ struct HomeView: View {
     /// A watch face shortcut tapped before the sparks were known.
     @State private var waitingLink: URL?
     @ObservedObject private var notes = NoteDelegate.shared
+    @ObservedObject private var launch = Launch.shared
     @AppStorage(Companion.pref) private var companionPick = ""
+    @AppStorage(Prefs.flashEar) private var flashEar = true
+    /// Talking to Flash, for a new chat.
+    @State private var talking = false
 
     /// The chat on screen, whose replies need no notification.
     private var openChat: String { flash.onScreen }
@@ -43,6 +47,26 @@ struct HomeView: View {
                 path.append(Route.clock)
             }
             if url.host == "companion" { follow(url) }
+            if url.host == "talk" { talk() }
+        }
+        // Asked out loud, by a shortcut or by the Action button to talk.
+        .onChange(of: launch.talk) {
+            if launch.talk {
+                launch.talk = false
+                talk()
+            }
+        }
+        .onAppear {
+            if launch.talk {
+                launch.talk = false
+                talk()
+            }
+        }
+        .sheet(isPresented: $talking) {
+            TalkSheet { id in
+                path.append(Route.chat(id))
+            }
+            .environmentObject(flash)
         }
         .onChange(of: flash.loaded) {
             if let link = waitingLink, flash.loaded {
@@ -95,6 +119,14 @@ struct HomeView: View {
                 }
 
                 Section {
+                    if flashEar {
+                        Button {
+                            talk()
+                        } label: {
+                            Label("Talk to Flash", systemImage: "waveform")
+                        }
+                        .listItemTint(.accentColor)
+                    }
                     Button {
                         newChat = NewChatAsk(project: "")
                     } label: {
@@ -104,6 +136,11 @@ struct HomeView: View {
                 }
 
                 Section {
+                    if let now = flash.playing {
+                        NavigationLink(value: Route.player) {
+                            PlayingRow(now: now)
+                        }
+                    }
                     NavigationLink(value: Route.briefing) {
                         Row(title: "Briefing", icon: "newspaper")
                     }
@@ -173,6 +210,7 @@ struct HomeView: View {
                 case .briefing: BriefingView()
                 case .clock: ClockView()
                 case .settings: SettingsView()
+                case .player: PlayerView()
                 }
             }
         }
@@ -182,6 +220,14 @@ struct HomeView: View {
     private var companion: Spark? {
         _ = companionPick
         return Companion.spark(in: flash)
+    }
+
+    /// Talking to Flash, over whatever is open: a sheet, or nothing.
+    private func talk() {
+        guard flash.pairing != nil else { return }
+        newChat = nil
+        messaging = nil
+        talking = true
     }
 
     /// A watch face shortcut: the spark's messages, a message to it, or a

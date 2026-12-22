@@ -73,6 +73,8 @@ struct ChatView: View {
     @EnvironmentObject private var flash: Flash
     @EnvironmentObject private var speaker: Speaker
     @AppStorage(Prefs.readAloud) private var readAloud = false
+    @AppStorage(Prefs.flashEar) private var flashEar = true
+    @ObservedObject private var ear = Ear.shared
     @State private var chat: ChatDetail?
     /// The chat's log as blocks: worked out once when it changes, not on
     /// every redraw.
@@ -136,6 +138,7 @@ struct ChatView: View {
         .onAppear { flash.onScreen = id }
         .onDisappear {
             speaker.stop()
+            ear.drop()
             if flash.onScreen == id { flash.onScreen = "" }
         }
     }
@@ -151,16 +154,52 @@ struct ChatView: View {
     }
 
     private var composerRow: some View {
-        HStack(spacing: 6) {
-            TextFieldLink(prompt: Text(busy ? "Add to this" : "Reply")) {
-                Label(sending ? "Sending" : "Reply", systemImage: "mic.fill")
-                    .frame(maxWidth: .infinity)
-            } onSubmit: { text in
-                Task { await send(text) }
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                if flashEar {
+                    // Talk: heard by Flash itself, sent once you stop. A
+                    // double tap of your fingers starts it too.
+                    TalkButton(primary: true) { words in
+                        Task { await send(words) }
+                    }
+                    .disabled(sending)
+                    typeButton
+                } else {
+                    TextFieldLink(prompt: Text(busy ? "Add to this" : "Reply")) {
+                        Label(sending ? "Sending" : "Reply", systemImage: "mic.fill")
+                            .frame(maxWidth: .infinity)
+                    } onSubmit: { text in
+                        Task { await send(text) }
+                    }
+                    .disabled(sending)
+                    .tint(.accentColor)
+                }
+                composerEnd
             }
-            .disabled(sending)
-            .tint(.accentColor)
+            if flashEar, let trouble = ear.problem, ear.state == .idle {
+                Text(trouble)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(3)
+            }
+        }
+        .padding(.top, 4)
+    }
 
+    /// Beside Talk: the watch's own dictation, Scribble or keyboard.
+    private var typeButton: some View {
+        TextFieldLink(prompt: Text(busy ? "Add to this" : "Reply")) {
+            Image(systemName: sending ? "ellipsis" : "keyboard")
+                .frame(maxWidth: .infinity, minHeight: 32)
+        } onSubmit: { text in
+            Task { await send(text) }
+        }
+        .disabled(sending)
+        .accessibilityLabel("Type or dictate")
+    }
+
+    private var composerEnd: some View {
+        HStack(spacing: 6) {
             if !busy { mentionButton }
 
             if busy {
@@ -174,7 +213,6 @@ struct ChatView: View {
                 .accessibilityLabel("Stop")
             }
         }
-        .padding(.top, 4)
     }
 
     /// How far this chat may go on its own: UltraAuto shows when it's

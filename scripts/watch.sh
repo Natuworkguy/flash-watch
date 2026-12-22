@@ -180,7 +180,7 @@ for d in {watches[0]["udid"]: watches[0], watches[-1]["udid"]: watches[-1]}.valu
         # The first screen, with made-up chats: the spark on the wrist,
         # a chat at work, and chats grouped by project.
         for shot in "home:-FlashDemo YES" "home-working:-FlashDemo YES -FlashDemoWorking YES" \
-            "new-chat:-FlashDemo YES -FlashNewChat YES" "spark-face:-FlashDemo YES -FlashFace YES"; do
+            "new-chat:-FlashDemo YES -FlashNewChat YES"; do
             name="${shot%%:*}"
             read -r -a args <<< "${shot#*:}"
             xcrun simctl terminate "$udid" "$(bundle_id "$app")" >/dev/null 2>&1 || true

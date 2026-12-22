@@ -2,7 +2,7 @@ import SwiftUI
 import WidgetKit
 
 /// The spark on your wrist, on the watch face: three shortcuts, as small
-/// as a corner. Its glow opens the spark face, Message opens straight to
+/// as a corner. Its glow opens its messages, Message opens straight to
 /// speaking to it, and Call rings it. They read what the app last heard,
 /// so they need nothing fetched.
 struct CompanionWidget: Widget {
@@ -13,7 +13,7 @@ struct CompanionWidget: Widget {
                 .widgetURL(CompanionSnapshot.openURL)
         }
         .configurationDisplayName("Flash's spark")
-        .description("The spark on your wrist, and what it is doing. Tap for the spark face.")
+        .description("The spark on your wrist, and what it is doing. Tap for its messages.")
         .supportedFamilies([.accessoryCircular, .accessoryRectangular, .accessoryCorner, .accessoryInline])
     }
 }

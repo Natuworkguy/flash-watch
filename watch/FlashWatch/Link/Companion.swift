@@ -8,8 +8,6 @@ enum Companion {
     /// The spark picked, "" for the first by name, "none" for no spark.
     static let pref = "companionSpark"
     static let none = "none"
-    /// Flash opens on the spark face, rather than the lists.
-    static let facePref = "openOnSparkFace"
 
     /// The spark on the wrist now, if there is one.
     @MainActor

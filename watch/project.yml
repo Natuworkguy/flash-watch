@@ -78,5 +78,9 @@ targets:
       properties:
         CFBundleDisplayName: Flash
         FlashAppGroup: group.$(FLASH_BUNDLE_ID)
+        # Widgets Flash made ask Flash itself, over plain http on the
+        # Wi-Fi or a private network, as the app does.
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension

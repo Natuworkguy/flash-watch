@@ -356,6 +356,7 @@ final class Flash: ObservableObject {
             if !loaded { loaded = true }
             await refreshClock()
             await refreshPlaying()
+            await refreshWidgets()
         } catch LinkError.unreachable {
             // Out of the house, or the computer asleep: nothing to fix,
             // so nothing alarming. What it said last stays on screen.

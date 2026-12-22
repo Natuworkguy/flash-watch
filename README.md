@@ -13,6 +13,11 @@ your own computer. Nothing goes anywhere else.
   and a button to call it. Tap it for its messages. On the watch face,
   three shortcuts: the spark (its messages), Message (straight to
   speaking to it) and Call. Pick the spark in Settings, On your wrist.
+- **Widgets Flash makes.** Ask Flash for one in any chat ("a countdown
+  to the trip", "my steps as a ring") and it shows on the watch face
+  and in the Smart Stack with Made by Flash, drawn the same way as on
+  the iPhone. The watch app brings them over by itself; each one is
+  ready to pick when you edit the face.
 - **Talk to Flash.** Tap Talk (or double tap your fingers on a watch
   that has it) and just speak: the watch records you and Flash on your
   computer hears it with its own listening model, the one its page and

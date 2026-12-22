@@ -45,6 +45,11 @@ struct HomeView: View {
         .onOpenURL { url in
             if url.host == "companion" { follow(url) }
             if url.host == "talk" { talk() }
+            // A widget Flash made: its chat, or a new one.
+            if url.host == "chat", !url.lastPathComponent.isEmpty, url.lastPathComponent != "/" {
+                path.append(Route.chat(url.lastPathComponent))
+            }
+            if url.host == "new" { newChat = NewChatAsk(project: "") }
         }
         // Asked out loud, by a shortcut or by the Action button to talk.
         .onChange(of: launch.talk) {

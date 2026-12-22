@@ -13,6 +13,7 @@ struct NewChatSheet: View {
     @State private var picked = ""
     @State private var incognito = false
     @State private var mode: Mode = .ask
+    @State private var model = ""
     @State private var ready = false
     @State private var starting = false
     @State private var problem: String?
@@ -27,6 +28,7 @@ struct NewChatSheet: View {
                 projectPart
                 privatePart
                 modePart
+                modelPart
                 askButton
                 if let problem {
                     Text(problem)
@@ -43,7 +45,10 @@ struct NewChatSheet: View {
             ready = true
             picked = project
             mode = flash.mode
+            model = flash.newChatModel
         }
+        // Flash's models, to show the picked one's name and account.
+        .task { _ = try? await flash.models() }
     }
 
     // Project --------------------------------------------------------
@@ -100,6 +105,31 @@ struct NewChatSheet: View {
         }
     }
 
+    // Model ----------------------------------------------------------
+
+    private var modelPart: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Model")
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .textCase(.uppercase)
+            NavigationLink {
+                ModelPickerView(title: "Model", selected: model) { model = $0 }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "cpu")
+                        .foregroundStyle(.secondary)
+                    ModelName(model: model, choices: flash.modelChoices ?? ModelChoices())
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .accessibilityLabel("Model: \(model.isEmpty ? "Flash's default" : (flash.modelChoices ?? ModelChoices()).spoken(model))")
+        }
+    }
+
     // The first message ----------------------------------------------
 
     private var askButton: some View {
@@ -125,7 +155,7 @@ struct NewChatSheet: View {
         problem = nil
         defer { starting = false }
         do {
-            let id = try await flash.startChat(text, project: picked, incognito: incognito, mode: mode)
+            let id = try await flash.startChat(text, project: picked, incognito: incognito, mode: mode, model: model)
             WKInterfaceDevice.current().play(.start)
             dismiss()
             started(id)

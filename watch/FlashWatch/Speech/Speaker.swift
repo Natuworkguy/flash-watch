@@ -22,6 +22,8 @@ enum Prefs {
     static let flashEar = "flashEar"
     /// On a call, the microphone opens by itself when it's your turn.
     static let handsFree = "handsFree"
+    /// The model new chats from the watch start on, "" for Flash's default.
+    static let newChatModel = "newChatModel"
 }
 
 /// Reads replies aloud: in Flash's own voice when the computer has one

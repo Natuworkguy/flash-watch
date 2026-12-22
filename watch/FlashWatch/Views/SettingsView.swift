@@ -15,6 +15,7 @@ struct SettingsView: View {
     @AppStorage(Prefs.flashEar) private var flashEar = true
     @AppStorage(Prefs.handsFree) private var handsFree = true
     @AppStorage(Prefs.timerJingle) private var timerJingle = true
+    @AppStorage(Prefs.newChatModel) private var newChatModel = ""
     @AppStorage(ClockSnapshot.blankKey, store: ClockSnapshot.store) private var blankWhenNone = false
     @AppStorage(Companion.pref) private var companionPick = ""
     @ObservedObject private var locator = Locator.shared
@@ -23,6 +24,12 @@ struct SettingsView: View {
     @State private var closingTunnel = false
     @State private var askingTunnelOff = false
     @State private var problem: String?
+
+    /// The model picked for new chats is one Flash no longer offers.
+    private var newChatGone: Bool {
+        guard !newChatModel.isEmpty, let offered = flash.modelChoices, !offered.all.isEmpty else { return false }
+        return !offered.all.contains(newChatModel)
+    }
 
     var body: some View {
         List {
@@ -180,6 +187,24 @@ struct SettingsView: View {
                      : "Off, Reply uses the watch's own dictation."))
             } header: {
                 Text("Talking")
+            }
+
+            Section {
+                NavigationLink {
+                    ModelPickerView(title: "New chats", selected: newChatModel) { newChatModel = $0 }
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Model")
+                        ModelName(model: newChatModel, choices: flash.modelChoices ?? ModelChoices())
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .task { _ = try? await flash.models() }
+                Note(Text(newChatGone
+                     ? "Flash doesn't offer this model now, so new chats use Flash's default until it does."
+                     : "The model new chats from the watch start on, from what Flash offers. New chat can change it for one chat."))
+            } header: {
+                Text("New chats")
             }
 
             Section("Replies") {

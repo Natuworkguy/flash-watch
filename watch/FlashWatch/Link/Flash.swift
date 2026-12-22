@@ -20,6 +20,8 @@ final class Flash: ObservableObject {
     /// Whether UltraAuto is turned on in Flash's settings.
     @Published private(set) var ultraAllowed = false
     @Published private(set) var loaded = false
+    /// What Flash last offered to pick from, once something asked.
+    @Published private(set) var modelChoices: ModelChoices?
     /// Flash's timers and alarms, kept for the widget too.
     @Published private(set) var clock = ClockSnapshot.load()
     /// Whether Flash has told the clock since the app opened. What was
@@ -403,20 +405,53 @@ final class Flash: ObservableObject {
         _ = try await run { try await $0.command("chat-mode", arg: chosen.rawValue, chat: id) }
     }
 
+    // Models ---------------------------------------------------------
+
+    /// Every model Flash offers, its default, the pinned ones and which
+    /// providers are accounts of one service.
+    @discardableResult
+    func models() async throws -> ModelChoices {
+        let answer = try await run { try await $0.slow.command("model") }
+        let found = ModelChoices(answer)
+        if found != modelChoices { modelChoices = found }
+        return found
+    }
+
+    /// The model new chats from the watch start on: the one picked in
+    /// Settings while Flash still offers it, else "" (Flash's default).
+    var newChatModel: String {
+        let saved = UserDefaults.standard.string(forKey: Prefs.newChatModel) ?? ""
+        guard !saved.isEmpty, let offered = modelChoices, !offered.all.isEmpty else { return saved }
+        return offered.all.contains(saved) ? saved : ""
+    }
+
     /// A new chat, with a spark when SPARK is one, and TEXT sent in it.
     /// It works in PROJECT when one is given, is kept off the record
-    /// when PRIVATE, and goes by MODE when that is not Flash's own.
+    /// when PRIVATE, and goes by MODE when that is not Flash's own. It
+    /// uses MODEL when given ("" for Flash's default), else the one
+    /// Settings picks for new chats; a spark's chat goes by the spark's.
     func startChat(_ text: String, spark: String = "", project: String = "",
-                   incognito secret: Bool = false, mode chosen: Mode? = nil) async throws -> String {
+                   incognito secret: Bool = false, mode chosen: Mode? = nil,
+                   model picked: String? = nil) async throws -> String {
         var extra: [String: Any] = ["spark": spark]
         if !project.isEmpty { extra["project"] = project }
         if secret { extra["incognito"] = true }
         let made = try await run { try await $0.command("new", extra) }
         let id = made["chat"].string
         guard !id.isEmpty else { throw LinkError.refused("Flash didn't start the chat. Try again.") }
-        // Set before the first message, so the first reply goes by it.
+        // Set before the first message, so the first reply goes by them.
         if let chosen, chosen != mode {
             try await run { try await $0.command("chat-mode", arg: chosen.rawValue, chat: id) }
+        }
+        // A saved pick is checked against what Flash offers, so a model
+        // that's gone (an account signed out) never breaks the chat.
+        if picked == nil, spark.isEmpty, modelChoices == nil,
+           !(UserDefaults.standard.string(forKey: Prefs.newChatModel) ?? "").isEmpty {
+            _ = try? await models()
+        }
+        let model = picked ?? (spark.isEmpty ? newChatModel : "")
+        if !model.isEmpty {
+            try await run { try await $0.command("chat-model", arg: model, chat: id) }
         }
         try await send(text, to: id)
         return id

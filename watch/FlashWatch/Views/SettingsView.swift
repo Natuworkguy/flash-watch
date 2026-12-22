@@ -16,6 +16,7 @@ struct SettingsView: View {
     @AppStorage(Prefs.handsFree) private var handsFree = true
     @AppStorage(Prefs.timerJingle) private var timerJingle = true
     @AppStorage(Prefs.newChatModel) private var newChatModel = ""
+    @AppStorage(Prefs.leaveToPhone) private var leaveToPhone = true
     @AppStorage(ClockSnapshot.blankKey, store: ClockSnapshot.store) private var blankWhenNone = false
     @AppStorage(Companion.pref) private var companionPick = ""
     @ObservedObject private var locator = Locator.shared
@@ -168,13 +169,20 @@ struct SettingsView: View {
             }
 
             Section {
+                if flash.phoneRings {
+                    Toggle("Leave it to my iPhone", isOn: $leaveToPhone)
+                        .onChange(of: leaveToPhone) { Task { await flash.refreshClock() } }
+                }
                 Toggle("Play the jingle", isOn: $timerJingle)
                 Toggle("Blank widget with no timers", isOn: $blankWhenNone)
                     .onChange(of: blankWhenNone) { WidgetCenter.shared.reloadAllTimelines() }
             } header: {
                 Text("Timers and alarms")
             } footer: {
-                Text("The jingle chosen in Flash's settings plays out of the watch while a timer or alarm rings. The wrist taps either way. With the blank widget on, the timer widget on your watch face shows nothing until a timer or alarm is set.")
+                Text((flash.phoneRings && leaveToPhone
+                      ? "Your iPhone rings Flash's timers as its own alarms, and their alert comes to this watch, so the watch rings none of its own. "
+                      : "The next one rings as the watch's own alarm, even with the app closed. ")
+                     + "The jingle chosen in Flash's settings plays out of the watch while a timer or alarm rings. The wrist taps either way. With the blank widget on, the timer widget on your watch face shows nothing until a timer or alarm is set.")
             }
 
             Section {

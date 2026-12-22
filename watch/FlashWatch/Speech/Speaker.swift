@@ -24,6 +24,9 @@ enum Prefs {
     static let handsFree = "handsFree"
     /// The model new chats from the watch start on, "" for Flash's default.
     static let newChatModel = "newChatModel"
+    /// While an iPhone rings Flash's timers as its own alarms (their alert
+    /// comes to this watch), the watch rings none of its own.
+    static let leaveToPhone = "leaveToPhone"
 }
 
 /// Reads replies aloud: in Flash's own voice when the computer has one

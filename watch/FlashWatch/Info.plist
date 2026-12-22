@@ -44,6 +44,10 @@
 	<string>Only when you tap Talk, or on a call when it is your turn: what you say goes to Flash on your own computer, which turns it into words.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Flash talks to Flash on your own computer, over your Wi-Fi.</string>
+	<key>WKBackgroundModes</key>
+	<array>
+		<string>alarm</string>
+	</array>
 	<key>WKApplication</key>
 	<true/>
 	<key>WKWatchOnly</key>

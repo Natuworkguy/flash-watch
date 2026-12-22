@@ -1,8 +1,10 @@
 import SwiftUI
+import WatchKit
 import UserNotifications
 
 @main
 struct FlashWatchApp: App {
+    @WKApplicationDelegateAdaptor(WatchDelegate.self) private var appDelegate
     @StateObject private var flash = Flash()
     @StateObject private var speaker = Speaker.shared
     @StateObject private var calls = Calls.shared
@@ -17,6 +19,7 @@ struct FlashWatchApp: App {
             Prefs.shareLocation: false,
             Prefs.flashEar: true,
             Prefs.handsFree: true,
+            Prefs.leaveToPhone: true,
         ])
         UNUserNotificationCenter.current().delegate = NoteDelegate.shared
         Notes.register()
@@ -36,6 +39,14 @@ struct FlashWatchApp: App {
             await Notes.check(flash)
             await Notes.schedule()
         }
+    }
+}
+
+/// watchOS opens the app at the second the wrist's own alarm is set for: it
+/// rings it (WristAlarm).
+final class WatchDelegate: NSObject, WKApplicationDelegate {
+    func handle(_ extendedRuntimeSession: WKExtendedRuntimeSession) {
+        MainActor.assumeIsolated { WristAlarm.shared.adopt(extendedRuntimeSession) }
     }
 }
 

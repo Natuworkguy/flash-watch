@@ -151,6 +151,7 @@ final class Flash: ObservableObject {
         Notes.forget(gone)
         guard gone == pairing?.id else { return }
         clear()
+        WristAlarm.shared.clear()
         pairing = nil
         signedOutNote = note
         if let next = servers.first { use(next.id) } else { Keychain.write(nil, for: "current") }
@@ -573,10 +574,20 @@ final class Flash: ObservableObject {
         take(answer)
     }
 
-    /// What rings over everything now.
+    /// What rings over everything now: nothing while the iPhone rings them.
     var ringingHere: [ClockEntry] {
-        clockHeard ? clock.ringing.filter { !quieted.contains($0.id) } : []
+        clockHeard && !leftToPhone ? clock.ringing.filter { !quieted.contains($0.id) } : []
     }
+
+    /// Whether Flash says an iPhone rings its timers and alarms as its own
+    /// alarms, whose alert comes to this watch.
+    @Published private(set) var phoneRings = false
+    /// When Flash last answered about the clock.
+    private(set) var clockAnsweredAt = Date.distantPast
+    private var ringsSetFor: (covered: String?, left: Bool)?
+
+    /// The ringing left to the iPhone (Settings, Timers and alarms).
+    var leftToPhone: Bool { phoneRings && UserDefaults.standard.bool(forKey: Prefs.leaveToPhone) }
 
     /// Closes what rings over everything, on the watch only: with Flash
     /// out of reach, Stop and Snooze can't, and nothing else could.
@@ -607,24 +618,44 @@ final class Flash: ObservableObject {
                        due: at(j["due"].double))
         }
         let next = ClockSnapshot(items: items, saved: .now)
+        clockAnsweredAt = Date()
         if !clockHeard { clockHeard = true }
+        let phone = answer["ringers"].array.contains { $0["kind"].string == "system" }
+        if phone != phoneRings { phoneRings = phone }
         // One that stopped and rings again later rings again here too.
         let still = quieted.intersection(next.ringing.map(\.id))
         if still != quieted { quieted = still }
-        if next.items == clock.items { return }
+        WristAlarm.shared.heard(items)
+        // The next one as the watch's own alarm, unless the iPhone rings them.
+        let left = leftToPhone
+        let covered: String?
+        if left {
+            WristAlarm.shared.clear()
+            covered = nil
+        } else {
+            covered = WristAlarm.shared.plan(items, flash: self)
+        }
+        let same = ringsSetFor.map { $0.covered == covered && $0.left == left } ?? false
+        if next.items == clock.items && same { return }
+        ringsSetFor = (covered, left)
         let wasRinging = Set(clock.ringing.map(\.id))
         clock = next
         next.save()
         WidgetCenter.shared.reloadAllTimelines()
-        Self.scheduleRings(items)
-        if !Set(next.ringing.map(\.id)).subtracting(wasRinging).isEmpty {
+        Self.scheduleRings(left ? [] : items, covered: covered)
+        if !left, !Set(next.ringing.map(\.id)).subtracting(wasRinging).isEmpty {
             WKInterfaceDevice.current().play(.notification)
         }
     }
 
+    /// The notification for ID, once the watch's own alarm rings it.
+    static func takeBackRing(_ id: String) {
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["clock.\(id)"])
+    }
+
     /// A notification at each one's time, so the wrist taps even with the
     /// app closed; replaced whenever the clock changes.
-    static func scheduleRings(_ items: [ClockEntry]) {
+    static func scheduleRings(_ items: [ClockEntry], covered: String? = nil) {
         let center = UNUserNotificationCenter.current()
         center.getPendingNotificationRequests { pending in
             let old = pending.map(\.identifier).filter { $0.hasPrefix("clock.") }
@@ -640,7 +671,10 @@ final class Flash: ObservableObject {
                 content.interruptionLevel = .timeSensitive
                 content.categoryIdentifier = "clock"
                 content.userInfo = ["clock": item.id]
-                let trigger = UNTimeIntervalNotificationTrigger(timeInterval: due.timeIntervalSinceNow, repeats: false)
+                // The one the watch's own alarm rings comes a few seconds after, in case watchOS didn't start it;
+                // the alarm takes it back as it starts.
+                let wait = due.timeIntervalSinceNow + (item.id == covered ? 4 : 0)
+                let trigger = UNTimeIntervalNotificationTrigger(timeInterval: wait, repeats: false)
                 center.add(UNNotificationRequest(identifier: "clock.\(item.id)", content: content, trigger: trigger))
             }
         }

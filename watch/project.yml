@@ -45,6 +45,7 @@ targets:
         # The next timer or alarm rings as the watch's own alarm (WristAlarm).
         WKBackgroundModes: [alarm]
         NSLocalNetworkUsageDescription: Flash talks to Flash on your own computer, over your Wi-Fi.
+        NSBluetoothAlwaysUsageDescription: Flash reaches the controls of the headphones connected to this watch, such as their listening mode, when you or Flash change them.
         # Info.plist is written from these on every build: every key the app needs goes here.
         NSLocationWhenInUseUsageDescription: 'Only while "Let Flash see my location" is on: Flash on your computer is told where you are, so it can answer things like "what''s near me".'
         NSMicrophoneUsageDescription: 'Only when you tap Talk, or on a call when it is your turn: what you say goes to Flash on your own computer, which turns it into words.'

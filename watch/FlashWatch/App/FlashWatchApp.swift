@@ -87,6 +87,11 @@ struct RootView: View {
             guard phase != .background else { return }
             await calls.watch(flash)
         }
+        // Headphones on the watch, told to Flash, while the app is open.
+        .task(id: phase) {
+            guard phase == .active, flash.pairing != nil else { return }
+            await Headphones.shared.watch(flash)
+        }
         .onChange(of: phase) {
             if phase == .background, flash.pairing != nil { Notes.schedule() }
             if phase == .active, flash.pairing != nil {

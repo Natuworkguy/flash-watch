@@ -160,6 +160,8 @@ struct SettingsView: View {
                 Text("Notify me")
             }
 
+            HeadphonesSection()
+
             Section {
                 Toggle("Update computer addresses", isOn: $updateComputerAddresses)
             } footer: {

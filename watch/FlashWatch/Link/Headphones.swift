@@ -1,6 +1,7 @@
 import AVFoundation
 import Foundation
 import SwiftUI
+import WatchKit
 
 // The headphones connected to this watch, as Flash sees them: what watchOS
 // says sound plays through, and, for headphones a profile from Flash
@@ -13,6 +14,7 @@ import SwiftUI
 final class Headphones: ObservableObject {
     static let shared = Headphones()
     static let bluetoothKey = "headphones.bluetooth"
+    static let headsetMicKey = "headphones.headsetMic"
     static let profilesKey = "headphones.profiles"
     static let versionKey = "headphones.profilesVersion"
 
@@ -31,6 +33,7 @@ final class Headphones: ObservableObject {
         var min = 0
         var max = 0
         var readOnly = false
+        var unit = ""
 
         var json: [String: Any] {
             var out: [String: Any] = ["id": id, "label": label, "kind": kind]
@@ -39,6 +42,7 @@ final class Headphones: ObservableObject {
             if kind == "level" {
                 out["min"] = min
                 out["max"] = max
+                if !unit.isEmpty { out["unit"] = unit }
             }
             if readOnly { out["read_only"] = true }
             return out
@@ -53,6 +57,8 @@ final class Headphones: ObservableObject {
         var controls: [Control]
         var notes = ""
         var link: UUID?
+        // Only routes watchOS is currently using can show its local volume.
+        var audioOutput = false
 
         var json: [String: Any] {
             var out: [String: Any] = ["id": id, "name": name, "kind": kind,
@@ -71,6 +77,9 @@ final class Headphones: ObservableObject {
     private var started = false
     private var reporting: Task<Void, Never>?
     private var lastReport: [[String: Any]] = []
+    private var volumeObserver: NSKeyValueObservation?
+
+    static var headsetMicOn: Bool { UserDefaults.standard.bool(forKey: headsetMicKey) }
 
     var bluetoothOn: Bool { UserDefaults.standard.object(forKey: Self.bluetoothKey) as? Bool ?? true }
 
@@ -84,6 +93,9 @@ final class Headphones: ObservableObject {
                                                queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.routeChanged() }
         }
+        volumeObserver = AVAudioSession.sharedInstance().observe(\.outputVolume, options: [.new]) { [weak self] _, _ in
+            Task { @MainActor in self?.redraw() }
+        }
         routeChanged()
     }
 
@@ -91,6 +103,7 @@ final class Headphones: ObservableObject {
     /// taken, until the task ends.
     func watch(_ flash: Flash) async {
         start(flash)
+        redraw()
         await report(force: true)
         var round = 0
         while !Task.isCancelled {
@@ -98,6 +111,8 @@ final class Headphones: ObservableObject {
             try? await Task.sleep(nanoseconds: pairs.isEmpty ? 20_000_000_000 : 4_000_000_000)
             guard !Task.isCancelled, flash.pairing != nil else { continue }
             round += 1
+            // Some watchOS versions update audio routes/volume only on a subsequent read.
+            redraw()
             if let asked = try? await flash.run({ try await $0.command("device-headphones-asks") }) {
                 for ask in asked["asks"].array { await take(ask) }
             }
@@ -131,17 +146,45 @@ final class Headphones: ObservableObject {
 
     private func redraw() {
         var made: [Pair] = []
-        for port in AVAudioSession.sharedInstance().currentRoute.outputs {
-            guard let kind = Self.kind(port.portType) else { continue }
-            made.append(Pair(id: "route:" + port.uid, name: port.portName, kind: kind, controls: []))
+        let session = AVAudioSession.sharedInstance()
+        let route = session.currentRoute
+        for port in route.outputs {
+            guard let transport = Self.kind(port.portType),
+                  let kind = HeadphoneRoute.kind(name: port.portName, transport: transport) else { continue }
+            var controls: [Control] = []
+            if let volume = HeadphoneRoute.volumePercent(session.outputVolume) {
+                controls.append(Control(id: "watch-output-volume", label: "Watch output volume",
+                                        kind: "level", value: volume, min: 0, max: 100,
+                                        readOnly: true, unit: "%"))
+            }
+            let notes = kind == "AirPods"
+                ? "Use Watch volume below. Listening modes are in Control Center on supported AirPods; battery isn't exposed to Flash."
+                : ""
+            made.append(Pair(id: "route:" + port.uid, name: port.portName, kind: kind,
+                             controls: controls, notes: notes, audioOutput: true))
         }
-        for found in links.found {
+        // Recording may have no output route while a Bluetooth mic is active.
+        // Say which input is actually in use, rather than claiming earbuds vanished.
+        for port in route.inputs where port.portType == .bluetoothHFP {
+            if let index = made.firstIndex(where: {
+                $0.id == "route:" + port.uid || $0.name == port.portName
+            }) {
+                made[index].notes += (made[index].notes.isEmpty ? "" : " ") + "Headset microphone selected."
+            } else {
+                made.append(Pair(id: "route:" + port.uid, name: port.portName,
+                                 kind: HeadphoneRoute.kind(name: port.portName, transport: "bluetooth") ?? "bluetooth",
+                                 controls: [], notes: "Headset microphone selected."))
+            }
+        }
+        for found in bluetoothOn ? links.found : [] {
             let own = linkControls(found)
             if let index = made.firstIndex(where: { Self.same($0.name, found.name) }) {
                 made[index].controls += own.controls
                 made[index].battery = own.battery
                 made[index].link = found.id
-                made[index].notes = found.problem ?? ""
+                if let problem = found.problem {
+                    made[index].notes += (made[index].notes.isEmpty ? "" : " ") + problem
+                }
             } else {
                 var pair = Pair(id: "le:" + found.id.uuidString, name: found.name, kind: "bluetooth le",
                                 battery: own.battery, controls: own.controls, notes: found.problem ?? "")
@@ -149,7 +192,8 @@ final class Headphones: ObservableObject {
                 made.append(pair)
             }
         }
-        if made != pairs { pairs = made }
+        let changed = made != pairs
+        if changed { pairs = made }
         switch links.state {
         case .unauthorized where bluetoothOn && hasHeadphones:
             problem = "Bluetooth isn't allowed for Flash on this watch, so it can't reach your headphones' own controls."
@@ -158,7 +202,7 @@ final class Headphones: ObservableObject {
         default:
             problem = nil
         }
-        reportSoon()
+        if changed { reportSoon() }
     }
 
     private static func same(_ a: String, _ b: String) -> Bool {
@@ -250,8 +294,10 @@ final class Headphones: ObservableObject {
         var said = ""
         do {
             if ask["control"].string.isEmpty {
-                links.look()
-                for found in links.found { await links.readAll(found.id) }
+                if bluetoothOn {
+                    links.look()
+                    for found in links.found { await links.readAll(found.id) }
+                }
                 said = pairs.isEmpty ? "No headphones are connected to this watch." : "Looked again."
             } else {
                 said = try await change(pair: ask["headphones"].string, control: ask["control"].string,
@@ -285,7 +331,13 @@ final class Headphones: ObservableObject {
         guard let pair = pairs.first(where: { $0.id == id }) ?? (pairs.count == 1 ? pairs.first : nil) else {
             throw Refusal.why("Those headphones aren't connected to this watch now.")
         }
-        guard let wanted = pair.controls.first(where: { $0.id == control }), let link = pair.link else {
+        guard let wanted = pair.controls.first(where: { $0.id == control }) else {
+            throw Refusal.why("\(pair.name) has no \(control) control here.")
+        }
+        guard !wanted.readOnly else {
+            throw Refusal.why("\(wanted.label) can only be changed using the system controls on your Watch.")
+        }
+        guard bluetoothOn, let link = pair.link else {
             throw Refusal.why("\(pair.name) has no \(control) control here.")
         }
         let number: Int
@@ -301,6 +353,7 @@ struct HeadphonesSection: View {
     @EnvironmentObject private var flash: Flash
     @ObservedObject private var headphones = Headphones.shared
     @State private var bluetooth = Headphones.shared.bluetoothOn
+    @AppStorage(Headphones.headsetMicKey) private var headsetMic = false
     @State private var problem: String?
 
     var body: some View {
@@ -311,10 +364,16 @@ struct HeadphonesSection: View {
             ForEach(headphones.pairs) { pair in
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 6) {
+                        if pair.kind == "AirPods" {
+                            Image(systemName: "airpods")
+                        }
                         Text(pair.name).lineLimit(1)
                         if let battery = pair.battery {
                             Text("\(battery)%").font(.caption2).foregroundStyle(.secondary)
                         }
+                    }
+                    if !pair.notes.isEmpty {
+                        Text(pair.notes).font(.footnote).foregroundStyle(.secondary)
                     }
                     ForEach(pair.controls.filter { $0.kind == "choice" && !$0.readOnly }) { control in
                         Picker(control.label, selection: Binding(
@@ -331,6 +390,32 @@ struct HeadphonesSection: View {
                 }
                 .padding(.vertical, 4)
             }
+            if headphones.pairs.contains(where: { $0.audioOutput }) {
+                NavigationLink {
+                    List {
+                        Section {
+                            WatchOutputVolume()
+                            Text("Tap the control and turn the Digital Crown. Changes are made by watchOS.")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                    }.navigationTitle("Watch volume")
+                } label: {
+                    HStack {
+                        Text("Watch volume")
+                        Spacer()
+                        if let value = headphones.pairs.compactMap({
+                            $0.controls.first(where: { $0.id == "watch-output-volume" })?.value
+                        }).first {
+                            Text("\(value)%").foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+            if #available(watchOS 11.0, *) {
+                Toggle("Prefer headset mic", isOn: $headsetMic)
+                Text("Use the connected Bluetooth headset's microphone for Talk and calls when watchOS permits it.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
             Toggle("Reach their own controls", isOn: $bluetooth)
                 .onChange(of: bluetooth) { headphones.setBluetooth(bluetooth) }
             if let problem = problem ?? headphones.problem {
@@ -339,7 +424,7 @@ struct HeadphonesSection: View {
         } header: {
             Text("Headphones")
         } footer: {
-            Text("Flash can change these from a chat while the app is open.")
+            Text("Pair AirPods in Watch Settings, Bluetooth. Flash reports supported controls while the app is open; watchOS manages AirPods listening modes and system volume.")
         }
         .task { headphones.start(flash) }
     }
@@ -355,4 +440,16 @@ struct HeadphonesSection: View {
             }
         }
     }
+}
+
+/// Visible, system-owned volume control. Nothing sets system volume behind
+/// the user's back or steals focus from the rest of Flash's Settings.
+private struct WatchOutputVolume: WKInterfaceObjectRepresentable {
+    typealias WKInterfaceObjectType = WKInterfaceVolumeControl
+
+    func makeWKInterfaceObject(context: Context) -> WKInterfaceVolumeControl {
+        WKInterfaceVolumeControl(origin: .local)
+    }
+
+    func updateWKInterfaceObject(_ control: WKInterfaceVolumeControl, context: Context) {}
 }

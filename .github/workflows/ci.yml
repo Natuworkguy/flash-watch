@@ -9,6 +9,10 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+      - name: Check headphone route policy
+        run: |
+          swiftc watch/FlashWatch/Link/HeadphoneRoute.swift tests/headphone_routes/main.swift -o /tmp/headphone-routes
+          /tmp/headphone-routes
       - name: Build
         run: scripts/watch.sh
       - name: Screenshots on the smallest and largest watches

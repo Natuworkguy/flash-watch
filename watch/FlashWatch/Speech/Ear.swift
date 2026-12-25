@@ -52,6 +52,11 @@ final class Ear: NSObject, ObservableObject {
             WKInterfaceDevice.current().play(.failure)
             return nil
         }
+        // Capture the selected output before stopping playback or changing
+        // the category, which can temporarily remove it from currentRoute.
+        let headset = AVAudioSession.sharedInstance().currentRoute.outputs.first {
+            $0.portType == .bluetoothA2DP || $0.portType == .bluetoothHFP
+        }
         Speaker.shared.stop()
 
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("flash-ear.wav")
@@ -67,8 +72,30 @@ final class Ear: NSObject, ObservableObject {
         ]
         do {
             let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.record, mode: .default)
-            try session.setActive(true)
+            // Only opt into a headset microphone for the owner's selected
+            // Bluetooth output. If watchOS doesn't offer it, keep recording
+            // through the watch instead of failing the whole turn.
+            let preferHeadset = Headphones.headsetMicOn && headset != nil
+            if #available(watchOS 11.0, *), preferHeadset, let headset {
+                do {
+                    try session.setCategory(.record, mode: .default, options: .allowBluetooth)
+                    try session.setActive(true)
+                    // Unlike iOS, watchOS doesn't expose setPreferredInput.
+                    // Its actual route is authoritative after activation.
+                    let inputs = session.currentRoute.inputs.filter { $0.portType == .bluetoothHFP }
+                    guard HeadphoneRoute.matchingInput(inputs.map { ($0.uid, $0.portName) },
+                                                       outputID: headset.uid, outputName: headset.portName) != nil else {
+                        throw LinkError.refused("The selected headset microphone isn't available.")
+                    }
+                } catch {
+                    try? session.setActive(false)
+                    try session.setCategory(.record, mode: .default)
+                    try session.setActive(true)
+                }
+            } else {
+                try session.setCategory(.record, mode: .default)
+                try session.setActive(true)
+            }
             let recorder = try AVAudioRecorder(url: file, settings: settings)
             recorder.isMeteringEnabled = true
             guard recorder.record() else { throw LinkError.refused("The microphone didn't start.") }

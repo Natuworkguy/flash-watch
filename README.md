@@ -26,6 +26,17 @@ your own computer. Nothing goes anywhere else.
   the watch face opens Flash already listening. Typing, Scribble and the
   watch's own dictation are one tap away beside it. Off in Settings,
   Talking, Reply goes back to the watch's dictation.
+- **AirPods and headphones.** Pair AirPods in the Watch's Bluetooth
+  settings and select them as the Watch's audio output. Flash Settings,
+  Headphones shows the active headset and its Watch output volume; tap
+  Watch volume to change it with the Digital Crown. The selected route
+  and volume are also reported to Flash's Connectors, Headphones while
+  the Watch app is open. On watchOS 11 or newer, turn on Prefer headset
+  mic to use the selected Bluetooth headset for Talk and calls if watchOS
+  offers that input; otherwise Flash uses the Watch microphone. AirPods
+  listening modes and earbud/case battery remain in the Watch's own
+  controls; watchOS does not provide Flash an API to change them or read
+  their battery individually.
 - **Hands-free calls.** On a call with a spark, the mic opens by itself
   when it's your turn, and what you say goes once you stop. Double tap
   your fingers to answer a call.

@@ -1,0 +1,18 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const vm = require("node:vm");
+const script = fs.readFileSync("extension/watch.html", "utf8");
+const source = script.slice(script.indexOf("function shown(address"), script.indexOf("async function newCode()"));
+const ctx = { URL, DEFAULT_PORT: "7433" };
+vm.createContext(ctx);
+vm.runInContext(source, ctx);
+const label = (url, tunnel) => ctx.shown(url, tunnel).note;
+const route = "https://mac.example.ts.net";
+assert.equal(label(route, ""), "Tailscale (Funnel not verified)");
+assert.equal(label(route, route), "Flash tunnel (test on cellular)");
+assert.equal(label("http://100.64.10.1:7433", ""), "Private Tailscale");
+assert.equal(label("http://mac.example.ts.net:7433", ""), "Private Tailscale");
+assert.equal(label("http://192.168.1.5:7433", ""), "On your Wi-Fi");
+assert.equal(label("https://custom.example.org", ""), "HTTPS address (not verified)");
+assert.equal(ctx.shown("http://mac.example.ts.net:7433", "").text, "http://mac.example.ts.net:7433");
+console.log("7 panel route checks passed");

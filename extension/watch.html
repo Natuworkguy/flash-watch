@@ -122,16 +122,22 @@ let used = false;
 
 // What to type on the watch: as little as will do. The watch adds
 // Flash's port to an address on the network, and https to a name.
-function shown(address) {
+function shown(address, tunnelAddress) {
   const url = new URL(address);
-  if (url.protocol === "https:") return { text: url.host, note: "From anywhere" };
+  const host = url.hostname.toLowerCase().replace(/\.$/, "");
+  const parts = host.split(".");
+  const tailnet = host.endsWith(".ts.net") ||
+    (parts.length === 4 && parts[0] === "100" && +parts[1] >= 64 && +parts[1] <= 127);
+  if (address === tunnelAddress) return { text: address, note: "Flash tunnel (test on cellular)" };
+  if (tailnet) return { text: address, note: url.protocol === "https:" ? "Tailscale (Funnel not verified)" : "Private Tailscale" };
+  if (url.protocol === "https:") return { text: address, note: "HTTPS address (not verified)" };
   return { text: url.port && url.port !== DEFAULT_PORT ? url.host : url.hostname, note: "On your Wi-Fi" };
 }
 
 async function newCode() {
   let made;
   try { made = await Flash.request("device-pair", "watch"); } catch (error) { Flash.toast(error.message || "Couldn't make a code"); return; }
-  drawAddresses(made.addresses || []);
+  drawAddresses(made.addresses || [], made.tunnel_address || "");
   $("#code").textContent = `${made.code.slice(0, 3)} ${made.code.slice(3)}`;
   $("#code").classList.remove("gone");
   expires = made.expires * 1000;
@@ -139,13 +145,13 @@ async function newCode() {
   tick();
 }
 
-function drawAddresses(addresses) {
+function drawAddresses(addresses, tunnelAddress = "") {
   $("#unreachable").hidden = addresses.length > 0;
   $("#pairing").hidden = addresses.length === 0;
   const box = $("#addresses");
   box.textContent = "";
   for (const address of addresses) {
-    const { text, note } = shown(address);
+    const { text, note } = shown(address, tunnelAddress);
     const row = box.appendChild(document.createElement("div"));
     row.className = "address";
     row.textContent = text;
@@ -154,7 +160,7 @@ function drawAddresses(addresses) {
   }
   // Only on the Wi-Fi: offer the public link too. A paired watch learns
   // it by itself, with nothing to type.
-  if (!addresses.some((a) => a.startsWith("https:"))) {
+  if (!tunnelAddress) {
     const more = box.appendChild(document.createElement("button"));
     more.type = "button";
     more.className = "link more";
@@ -170,15 +176,18 @@ async function openTunnel(button) {
   button.disabled = true;
   button.textContent = "Opening a public link...";
   try {
-    const info = await Flash.request("tunnel");
+    let info = await Flash.request("tunnel");
     if (info.tunnel.state !== "on") {
       const installed = info.services.filter((s) => s.installed).map((s) => s.name);
       const pick = installed.includes(info.tunnel.service) ? info.tunnel.service : installed[0];
       if (!pick) { Flash.toast('Set up a tunnel first: Settings, "Open from anywhere"'); return; }
-      await Flash.request("tunnel", pick);
+      info = await Flash.request("tunnel", pick);
     }
-    drawAddresses((await Flash.request("addresses")).addresses || []);
-    Flash.toast("Paired watches will use the public link away from your Wi-Fi");
+    const routes = await Flash.request("addresses");
+    const active = routes.tunnel_address ?? (info.tunnel.state === "on" ? info.tunnel.url : "");
+    drawAddresses(routes.addresses || [], active || "");
+    if (!active) throw new Error("No active Flash tunnel was reported. Check Network settings.");
+    Flash.toast("Flash tunnel configured. Test it on the watch with Wi-Fi off.");
   } catch (error) {
     Flash.toast(error.message || "Couldn't open a public link");
   } finally {

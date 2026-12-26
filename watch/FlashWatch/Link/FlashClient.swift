@@ -34,6 +34,8 @@ struct Pairing: Equatable, Codable, Identifiable {
     /// Every address Flash is known at: on the Wi-Fi, and its public link.
     var addresses: [String]
     var key: String
+    // Optional so existing pairings decode unchanged.
+    var tunnelAddress: String? = nil
 }
 
 /// Requests to Flash's own web API, as a signed-in device.
@@ -66,7 +68,37 @@ struct FlashClient {
 
     /// Whether ADDRESS is on the network here, rather than the internet.
     static func isLocal(_ address: String) -> Bool {
-        onNetwork(hostOf(address))
+        !isTailnet(address) && onNetwork(hostOf(address))
+    }
+
+    /// 100.64/10 and .ts.net need a tailnet client, unless the host has
+    /// explicitly confirmed an HTTPS Funnel. A DNS name is not proof.
+    static func isTailnet(_ address: String) -> Bool {
+        let host = hostOf(address).lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
+        if host.hasSuffix(".ts.net") { return true }
+        let parts = host.split(separator: ".")
+        guard parts.count == 4, parts.allSatisfy({ UInt8($0) != nil }),
+              parts[0] == "100", let second = UInt8(parts[1]) else { return false }
+        return (64...127).contains(second)
+    }
+
+    static func routeLabel(_ address: String, tunnel: String?) -> String {
+        if address == tunnel { return "Flash tunnel" }
+        if isTailnet(address) {
+            return address.hasPrefix("https://") ? "Tailscale (Funnel not verified)" : "Private Tailscale"
+        }
+        if isLocal(address) { return "On your Wi-Fi" }
+        return "HTTPS address (not verified)"
+    }
+
+    /// Last answering route first; then the managed tunnel, rather than
+    /// waiting through every stale/private address before reaching it.
+    static func routeOrder(_ pairing: Pairing) -> [String] {
+        var order: [String] = []
+        for address in [pairing.address] + [pairing.tunnelAddress].compactMap({ $0 }) + pairing.addresses {
+            if !address.isEmpty && !order.contains(address) { order.append(address) }
+        }
+        return order
     }
 
     private static let session: URLSession = {

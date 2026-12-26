@@ -189,7 +189,7 @@ final class Flash: ObservableObject {
     @discardableResult
     func run<T>(_ work: (FlashClient) async throws -> T) async throws -> T {
         guard let pairing else { throw LinkError.signedOut }
-        let order = [pairing.address] + pairing.addresses.filter { $0 != pairing.address }
+        let order = FlashClient.routeOrder(pairing)
         var failed: Error = LinkError.unreachable(FlashClient.hostOf(pairing.address))
         // With others to fall back on, each address gets a quick knock
         // first, so one that never answers (a VPN's, an old Wi-Fi's) costs
@@ -198,8 +198,15 @@ final class Flash: ObservableObject {
         for address in order {
             do {
                 if order.count > 1, !(fresh && address == pairing.address) {
-                    _ = try await FlashClient(base: address, key: pairing.key, timeout: 3)
-                        .get("/api/state?lite=1")
+                    do {
+                        _ = try await FlashClient(base: address, key: pairing.key, timeout: 3)
+                            .get("/api/state?lite=1")
+                    } catch LinkError.refused(let why) {
+                        // An old route can answer with a proxy error. It
+                        // has not executed work; try the other routes.
+                        failed = LinkError.refused(why)
+                        continue
+                    }
                 }
                 let result = try await work(FlashClient(base: address, key: pairing.key))
                 answeredAt = Date()
@@ -231,7 +238,7 @@ final class Flash: ObservableObject {
     private var syncing = false
 
     /// The public link, while the computer has one on.
-    var publicAddress: String? { pairing?.addresses.first { !FlashClient.isLocal($0) } }
+    var publicAddress: String? { pairing?.tunnelAddress }
 
     /// Asks Flash where it can be reached now, so the public link (a new
     /// one each time the tunnel starts) never has to be typed. Addresses
@@ -250,16 +257,26 @@ final class Flash: ObservableObject {
         guard let told = try? await run({ try await $0.command("addresses") }),
               var now = pairing, now.id == asked else { return }
         let found = told["addresses"].array.map(\.string).filter { !$0.isEmpty }
+        let previous = now.tunnelAddress
+        if told.object.keys.contains("tunnel_address") {
+            let address = told["tunnel_address"].string
+            now.tunnelAddress = address.isEmpty ? nil : address
+        }
         // Where Flash says it is now comes first, in its order; the ones
         // known before are kept after them, since one that failed once (on
         // another network, say) may answer again. Twelve at most.
         var all: [String] = []
         for address in found + now.addresses where !all.contains(address) {
+            // Old Flash-managed links may expire or turn off. Don't
+            // silently drop manually entered routes, including Funnel.
+            if address == previous && address != now.tunnelAddress && !found.contains(address) { continue }
             all.append(address)
         }
         all = Array(all.prefix(12))
         // Wi-Fi first: at home it is the quicker way.
-        all = all.filter(FlashClient.isLocal) + all.filter { !FlashClient.isLocal($0) }
+        all = all.filter(FlashClient.isLocal)
+            + all.filter { $0 == now.tunnelAddress }
+            + all.filter { !FlashClient.isLocal($0) && $0 != now.tunnelAddress }
         guard !all.isEmpty else { return }
         now.addresses = all
         if !all.contains(now.address) { now.address = all[0] }
@@ -283,12 +300,14 @@ final class Flash: ObservableObject {
         let own = try? await run { try await $0.command("addresses") }
         let still = Set((own?["addresses"].array ?? []).map(\.string))
         if var now = pairing {
-            let kept = now.addresses.filter { FlashClient.isLocal($0) || still.contains($0) }
+            let previous = now.tunnelAddress
+            let kept = now.addresses.filter { $0 != previous || still.contains($0) }
+            now.tunnelAddress = nil
             if !kept.isEmpty {
                 now.addresses = kept
                 if !kept.contains(now.address) { now.address = kept[0] }
-                save(now)
             }
+            save(now)
         }
         await syncAddresses(force: true)
     }
@@ -296,7 +315,7 @@ final class Flash: ObservableObject {
     /// Turns on the computer's tunnel, if it is not on, and learns its
     /// address: Flash from anywhere, with nothing to type.
     func openPublicLink() async throws {
-        let info = try await run { try await $0.command("tunnel") }
+        var info = try await run { try await $0.command("tunnel") }
         if info["tunnel"]["state"].string != "on" {
             let installed = info["services"].array
                 .filter { $0["installed"].bool }
@@ -308,7 +327,14 @@ final class Flash: ObservableObject {
             }
             // Starting one takes a while: it waits until Flash answers
             // through it.
-            try await run { try await $0.slow.command("tunnel", arg: service) }
+            info = try await run { try await $0.slow.command("tunnel", arg: service) }
+        }
+        if info["tunnel"]["state"].string == "on",
+           let address = try? FlashClient.normalized(info["tunnel"]["url"].string),
+           address.hasPrefix("https://"), var now = pairing {
+            now.tunnelAddress = address
+            if !now.addresses.contains(address) { now.addresses.append(address) }
+            save(now)
         }
         await syncAddresses(force: true)
         guard publicAddress != nil else {

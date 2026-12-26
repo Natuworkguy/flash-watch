@@ -39,7 +39,7 @@ struct SettingsView: View {
                             .foregroundStyle(.secondary)
                             .frame(width: 18)
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(FlashClient.isLocal(address) ? "On your Wi-Fi" : "From anywhere")
+                            Text(FlashClient.routeLabel(address, tunnel: flash.publicAddress))
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
                             Text(FlashClient.hostOf(address))
@@ -99,8 +99,8 @@ struct SettingsView: View {
                         .foregroundStyle(.red)
                 }
                 Note(Text(flash.publicAddress == nil
-                     ? "Turns on your computer's tunnel, so the watch reaches Flash away from your Wi-Fi too. It can take a minute."
-                     : "The watch uses whichever one answers."))
+                     ? "Private Tailscale addresses require a Tailscale client. Use a public HTTPS tunnel for cellular access; this makes Flash reachable from the internet."
+                     : "The Flash tunnel is configured. Test on cellular to confirm it reaches your computer."))
             } header: {
                 Text("Flash")
             }

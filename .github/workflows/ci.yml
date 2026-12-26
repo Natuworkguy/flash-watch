@@ -13,6 +13,10 @@ jobs:
         run: |
           swiftc watch/FlashWatch/Link/HeadphoneRoute.swift tests/headphone_routes/main.swift -o /tmp/headphone-routes
           /tmp/headphone-routes
+      - name: Check network route policy
+        run: |
+          swiftc watch/Shared/JSON.swift watch/FlashWatch/Link/FlashClient.swift tests/network_routes/main.swift -o /tmp/network-routes
+          /tmp/network-routes
       - name: Build
         run: scripts/watch.sh
       - name: Screenshots on the smallest and largest watches
@@ -32,3 +36,5 @@ jobs:
         run: |
           sed -n '/<script>/,/<\/script>/p' extension/watch.html | sed '1d;$d' > /tmp/panel.js
           node --check /tmp/panel.js
+      - name: Check panel route labels
+        run: node tests/network_routes/panel.cjs

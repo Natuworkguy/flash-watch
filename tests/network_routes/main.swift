@@ -28,4 +28,19 @@ let old = Data("""
 let decoded = try JSONDecoder().decode(Pairing.self, from: old)
 precondition(decoded.tunnelAddress == nil && decoded.key == "fixture")
 precondition(FlashClient.routeOrder(decoded) == [ip])
-print("14 route and pairing checks passed")
+// The Computers badge uses the saved addresses, not the selected route
+// or the mere existence of HTTPS. A confirmed Funnel is public, but not
+// necessarily reachable from this watch on cellular.
+let privateBadge = "Tailscale address saved; a private route requires Tailscale"
+let funnelBadge = "Tailscale Funnel configured; cellular access not verified"
+precondition(FlashClient.tailnetBadgeLabel(Pairing(address: local, addresses: [local, other], key: "fixture")) == nil)
+precondition(FlashClient.tailnetBadgeLabel(Pairing(address: local, addresses: [local, ip], key: "fixture")) == privateBadge)
+precondition(FlashClient.tailnetBadgeLabel(Pairing(address: funnel, addresses: [funnel], key: "fixture")) == privateBadge)
+precondition(FlashClient.tailnetBadgeLabel(pairing) == funnelBadge)
+precondition(FlashClient.tailnetBadgeLabel(decoded) == privateBadge)
+let alternate = "https://mac.example.ts.net:8443"
+let normalizedAlternate = try FlashClient.normalized(alternate)
+precondition(normalizedAlternate == alternate)
+precondition(FlashClient.tailnetBadgeLabel(Pairing(address: local, addresses: [local, alternate], key: "fixture", tunnelAddress: alternate)) == funnelBadge)
+precondition(FlashClient.tailnetBadgeLabel(Pairing(address: local, addresses: [local, other], key: "fixture", tunnelAddress: other)) == nil)
+print("22 route and pairing checks passed")

@@ -119,6 +119,17 @@ struct SettingsView: View {
                                 .font(.footnote)
                                 .lineLimit(1)
                                 .truncationMode(.middle)
+                            if let badge = FlashClient.tailnetBadgeLabel(server) {
+                                // The same small green connected-points mark
+                                // as on the iPhone. This is a saved route,
+                                // not a claim of live cellular reachability.
+                                Image(systemName: "point.3.filled.connected.trianglepath.dotted")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(.green)
+                                    .frame(width: 24, height: 24)
+                                    .background(Circle().fill(Color.green.opacity(0.14)))
+                                    .accessibilityLabel(badge)
+                            }
                             Spacer(minLength: 0)
                             if server.id == flash.pairing?.id {
                                 Image(systemName: "checkmark")
@@ -135,6 +146,9 @@ struct SettingsView: View {
                     Label("Pair another computer", systemImage: "plus")
                 }
                 Note(Text("The watch talks to the one with a check. Tap another to switch."))
+                if flash.servers.contains(where: { FlashClient.tailnetBadgeLabel($0) != nil }) {
+                    Note(Text("The green Tailscale mark means an address is saved. A private route needs Tailscale; a public Funnel must be tested on cellular."))
+                }
             } header: {
                 Text("Computers")
             }

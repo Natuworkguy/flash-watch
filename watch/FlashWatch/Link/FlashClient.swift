@@ -82,6 +82,18 @@ struct FlashClient {
         return (64...127).contains(second)
     }
 
+    /// The iPhone's Tailscale badge marks a saved tailnet route. A Watch
+    /// cannot infer that it can use a private route from the name alone.
+    /// Explicitly confirmed Funnel routes are distinguished in the label.
+    static func tailnetBadgeLabel(_ pairing: Pairing) -> String? {
+        let routes = ([pairing.address] + pairing.addresses).filter(isTailnet)
+        guard !routes.isEmpty else { return nil }
+        if let tunnel = pairing.tunnelAddress, routes.contains(tunnel) {
+            return "Tailscale Funnel configured; cellular access not verified"
+        }
+        return "Tailscale address saved; a private route requires Tailscale"
+    }
+
     static func routeLabel(_ address: String, tunnel: String?) -> String {
         if address == tunnel { return "Flash tunnel" }
         if isTailnet(address) {

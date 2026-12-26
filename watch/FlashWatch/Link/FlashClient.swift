@@ -66,6 +66,19 @@ struct FlashClient {
         URLComponents(string: address)?.host ?? address
     }
 
+    /// Show the port when a Funnel had to use 8443 or 10000.
+    static func displayAddress(_ address: String) -> String {
+        guard let parts = URLComponents(string: address), let host = parts.host else { return address }
+        return parts.port.map { "\(host):\($0)" } ?? host
+    }
+
+    /// Cellular radio startup, DNS and a new TLS connection often need more
+    /// than the short local Wi-Fi probe. Never give a known tunnel only 3s.
+    static func probeTimeout(_ address: String, tunnel: String?) -> TimeInterval {
+        if address == tunnel { return 15 }
+        return address.hasPrefix("https://") ? 10 : 3
+    }
+
     /// Whether ADDRESS is on the network here, rather than the internet.
     static func isLocal(_ address: String) -> Bool {
         !isTailnet(address) && onNetwork(hostOf(address))
@@ -113,14 +126,41 @@ struct FlashClient {
         return order
     }
 
-    private static let session: URLSession = {
+    private static func configuration() -> URLSessionConfiguration {
         let config = URLSessionConfiguration.default
         config.timeoutIntervalForRequest = 150
         config.httpCookieStorage = nil
         config.httpShouldSetCookies = false
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        config.allowsCellularAccess = true
+        config.allowsExpensiveNetworkAccess = true
+        config.allowsConstrainedNetworkAccess = true
+        return config
+    }
+
+    private static let session = URLSession(configuration: configuration())
+    private static let probeSession: URLSession = {
+        let config = configuration()
+        config.timeoutIntervalForResource = 22
+        config.timeoutIntervalForRequest = 20
+        config.waitsForConnectivity = false
         return URLSession(configuration: config)
     }()
+
+    /// The host's routine state refresh can signal a newly opened or closed
+    /// tunnel immediately. Fetch the authoritative addresses, don't treat
+    /// a state hint from an older host as proof of a public endpoint.
+    static func tunnelHint(_ state: JSON) -> String? {
+        let tunnel = state["status"]["tunnel"]
+        guard !tunnel.object.isEmpty else { return nil }
+        let status = tunnel["state"].string
+        guard status == "on" else {
+            return ["off", "failed"].contains(status) ? "" : nil
+        }
+        guard let address = try? normalized(tunnel["url"].string),
+              address.hasPrefix("https://") else { return nil }
+        return address
+    }
 
     /// Where Flash is, from what was typed: "192.168.1.20", a name, or
     /// the whole link. Plain addresses on the network get Flash's own
@@ -165,6 +205,15 @@ struct FlashClient {
 
     // Requests -------------------------------------------------------
 
+    /// The same real, authenticated API request used by the app, never
+    /// a generic TCP reachability guess (watchOS restricts such probes).
+    func probe() async throws {
+        let state = try await call("/api/state?lite=1", body: nil, probing: true)
+        guard !state["status"].object.isEmpty else {
+            throw LinkError.refused("The address answered, but didn't return Flash's state.")
+        }
+    }
+
     func get(_ path: String) async throws -> JSON {
         try await call(path, body: nil)
     }
@@ -190,7 +239,7 @@ struct FlashClient {
         return key
     }
 
-    private func call(_ path: String, body: [String: Any]?) async throws -> JSON {
+    private func call(_ path: String, body: [String: Any]?, probing: Bool = false) async throws -> JSON {
         guard let url = URL(string: base + path) else { throw LinkError.badAddress }
         var request = URLRequest(url: url, timeoutInterval: timeout)
         request.setValue(Self.agent, forHTTPHeaderField: "User-Agent")
@@ -206,9 +255,24 @@ struct FlashClient {
         let data: Data
         let response: URLResponse
         do {
-            (data, response) = try await Self.session.data(for: request)
+            (data, response) = try await (probing ? Self.probeSession : Self.session).data(for: request)
+        } catch let error as URLError {
+            let endpoint = Self.displayAddress(base)
+            let detail: String
+            switch error.code {
+            case .timedOut: detail = "timed out"
+            case .cannotFindHost, .dnsLookupFailed: detail = "DNS lookup failed"
+            case .notConnectedToInternet, .networkConnectionLost:
+                detail = "network disconnected"
+            case .cannotConnectToHost: detail = "connection refused"
+            case .secureConnectionFailed, .serverCertificateUntrusted,
+                 .serverCertificateHasBadDate, .serverCertificateHasUnknownRoot:
+                detail = "HTTPS certificate or secure connection failed"
+            default: detail = "network error \(error.code.rawValue)"
+            }
+            throw LinkError.unreachable("\(endpoint) (\(detail))")
         } catch {
-            throw LinkError.unreachable(url.host ?? base)
+            throw LinkError.unreachable(Self.displayAddress(base))
         }
         let http = response as? HTTPURLResponse
         let status = http?.statusCode ?? 0
@@ -218,12 +282,12 @@ struct FlashClient {
         // would make the watch forget its key.
         let fromFlash = (http?.value(forHTTPHeaderField: "Content-Type") ?? "")
             .lowercased().contains("json")
-        let host = url.host ?? base
+        let host = Self.displayAddress(base)
         guard fromFlash else {
             throw LinkError.refused(
                 "Something other than Flash answered at \(host) (\(status)). If it's a tunnel, check that it points at Flash on your computer.")
         }
-        if status == 403 {
+        if status == 403, json["error"].string == "forbidden" {
             if key.isEmpty {
                 throw LinkError.refused("Flash turned this watch away. Check the address.")
             }

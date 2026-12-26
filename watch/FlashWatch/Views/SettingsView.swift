@@ -23,6 +23,8 @@ struct SettingsView: View {
     @State private var closingTunnel = false
     @State private var askingTunnelOff = false
     @State private var problem: String?
+    @State private var checkingTunnel = false
+    @State private var tunnelCheck: String?
 
     /// The model picked for new chats is one Flash no longer offers.
     private var newChatGone: Bool {
@@ -42,7 +44,7 @@ struct SettingsView: View {
                             Text(FlashClient.routeLabel(address, tunnel: flash.publicAddress))
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
-                            Text(FlashClient.hostOf(address))
+                            Text(FlashClient.displayAddress(address))
                                 .font(.footnote)
                                 .lineLimit(1)
                                 .truncationMode(.middle)
@@ -73,6 +75,20 @@ struct SettingsView: View {
                     }
                     .disabled(opening)
                 } else {
+                    Button {
+                        Task { await checkTunnel() }
+                    } label: {
+                        if checkingTunnel {
+                            HStack {
+                                ProgressView().frame(width: 18)
+                                Text("Testing tunnel…").font(.footnote)
+                            }
+                        } else {
+                            Label("Test tunnel", systemImage: "checkmark.shield")
+                        }
+                    }
+                    .disabled(checkingTunnel || closingTunnel)
+                    if let tunnelCheck { Note(Text(tunnelCheck)) }
                     Button(role: .destructive) {
                         askingTunnelOff = true
                     } label: {
@@ -267,7 +283,23 @@ struct SettingsView: View {
         }
     }
 
+    private func checkTunnel() async {
+        checkingTunnel = true
+        problem = nil
+        tunnelCheck = nil
+        defer { checkingTunnel = false }
+        do {
+            let endpoint = try await flash.checkPublicLink()
+            tunnelCheck = "Connected to \(endpoint) from this Watch. Turn Wi-Fi off and test again to check cellular."
+            WKInterfaceDevice.current().play(.success)
+        } catch {
+            problem = error.localizedDescription
+            WKInterfaceDevice.current().play(.failure)
+        }
+    }
+
     private func closeTunnel() async {
+        tunnelCheck = nil
         closingTunnel = true
         defer { closingTunnel = false }
         do {
@@ -283,6 +315,7 @@ struct SettingsView: View {
     private func openPublicLink() async {
         opening = true
         problem = nil
+        tunnelCheck = nil
         defer { opening = false }
         do {
             try await flash.openPublicLink()

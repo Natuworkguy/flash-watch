@@ -118,6 +118,8 @@ final class Flash: ObservableObject {
         if found.id != pairing?.id {
             clear()
             syncedAt = .distantPast
+            lastTunnelHint = nil
+            answeredAt = .distantPast
         }
         pairing = found
         Keychain.write(found.id, for: "current")
@@ -190,7 +192,9 @@ final class Flash: ObservableObject {
     func run<T>(_ work: (FlashClient) async throws -> T) async throws -> T {
         guard let pairing else { throw LinkError.signedOut }
         let order = FlashClient.routeOrder(pairing)
-        var failed: Error = LinkError.unreachable(FlashClient.hostOf(pairing.address))
+        var failed: Error = LinkError.unreachable(FlashClient.displayAddress(pairing.address))
+        var tunnelFailure: Error?
+        var signedOutRoutes = 0
         // With others to fall back on, each address gets a quick knock
         // first, so one that never answers (a VPN's, an old Wi-Fi's) costs
         // seconds, not the full wait. The one that just answered skips it.
@@ -199,12 +203,14 @@ final class Flash: ObservableObject {
             do {
                 if order.count > 1, !(fresh && address == pairing.address) {
                     do {
-                        _ = try await FlashClient(base: address, key: pairing.key, timeout: 3)
-                            .get("/api/state?lite=1")
+                        try await FlashClient(base: address, key: pairing.key,
+                                              timeout: FlashClient.probeTimeout(address, tunnel: pairing.tunnelAddress))
+                            .probe()
                     } catch LinkError.refused(let why) {
                         // An old route can answer with a proxy error. It
                         // has not executed work; try the other routes.
                         failed = LinkError.refused(why)
+                        if address == pairing.tunnelAddress { tunnelFailure = failed }
                         continue
                     }
                 }
@@ -220,19 +226,32 @@ final class Flash: ObservableObject {
                 }
                 return result
             } catch LinkError.unreachable(let host) {
-                failed = LinkError.unreachable(order.count > 1 ? "any of its addresses" : host)
+                failed = LinkError.unreachable(host)
+                if address == pairing.tunnelAddress { tunnelFailure = failed }
                 continue
             } catch LinkError.signedOut {
-                unpair(pairing.id, note: LinkError.signedOut.errorDescription)
-                throw LinkError.signedOut
+                // A saved address might now point at another Flash. Keep
+                // the pairing if another route still works or is offline.
+                signedOutRoutes += 1
+                failed = LinkError.signedOut
+                if address == pairing.tunnelAddress { tunnelFailure = failed }
+                continue
             }
         }
-        throw failed
+        if !order.isEmpty, signedOutRoutes == order.count {
+            unpair(pairing.id, note: LinkError.signedOut.errorDescription)
+            throw LinkError.signedOut
+        }
+        if signedOutRoutes > 0 {
+            throw LinkError.refused("A saved address turned the watch away. Pairing was kept; try checking the tunnel.")
+        }
+        throw tunnelFailure ?? failed
     }
 
     // Addresses ------------------------------------------------------
 
     private var syncedAt = Date.distantPast
+    private var lastTunnelHint: String?
     /// When the address tried first last answered.
     private var answeredAt = Date.distantPast
     private var syncing = false
@@ -291,6 +310,22 @@ final class Flash: ObservableObject {
         }
     }
 
+    /// Test ONLY the public address, even when a local route works. This
+    /// distinguishes successful LAN traffic from a working internet route.
+    func checkPublicLink() async throws -> String {
+        guard let now = pairing, let address = now.tunnelAddress else {
+            throw LinkError.refused("No public tunnel saved. Turn Wi-Fi on and tap Reach from anywhere.")
+        }
+        try await FlashClient(base: address, key: now.key, timeout: 20).probe()
+        guard var updated = pairing, updated.id == now.id, updated.tunnelAddress == address else {
+            throw LinkError.refused("The computer or tunnel changed. Test it again.")
+        }
+        updated.address = address
+        answeredAt = Date()
+        save(updated)
+        return FlashClient.displayAddress(address)
+    }
+
     /// Turns the computer's tunnel off; its address is dropped once Flash
     /// stops listing it.
     func closePublicLink() async throws {
@@ -340,15 +375,28 @@ final class Flash: ObservableObject {
         guard publicAddress != nil else {
             throw LinkError.refused("The tunnel started, but Flash didn't say its address. Try again.")
         }
+        _ = try await checkPublicLink()
     }
 
     // The lists ------------------------------------------------------
 
     func refresh() async {
         guard let asked = pairing?.id else { return }
-        await syncAddresses()
         do {
             let state = try await run { try await $0.get("/api/state?lite=1") }
+            // The host can open a tunnel while this Watch is on Wi-Fi.
+            // Learn the exact, possibly non-default HTTPS port on the
+            // next state refresh, not up to a minute after Wi-Fi drops.
+            if pairing?.id == asked, let hint = FlashClient.tunnelHint(state),
+               hint != lastTunnelHint {
+                lastTunnelHint = hint
+                if hint != (pairing?.tunnelAddress ?? "") {
+                    await syncAddresses(force: true)
+                }
+            }
+            // Don't spend another full round of route timeouts on the
+            // address list if the actual state request couldn't get through.
+            await syncAddresses()
             let roster = try await run { try await $0.command("sparks") }
             let teamOf = Dictionary(
                 roster["sparks"].array.map { ($0["id"].string, $0["team"].string) },
@@ -383,10 +431,12 @@ final class Flash: ObservableObject {
             await refreshClock()
             await refreshPlaying()
             await refreshWidgets()
-        } catch LinkError.unreachable {
-            // Out of the house, or the computer asleep: nothing to fix,
-            // so nothing alarming. What it said last stays on screen.
-            let said = "Can't reach your computer right now."
+        } catch LinkError.unreachable(let detail) {
+            // Keep the important endpoint/error rather than just saying
+            // offline; otherwise nobody can distinguish TLS from cellular.
+            let said = pairing?.tunnelAddress == nil
+                ? "Can't reach your computer right now."
+                : "Can't reach Flash: \(detail)."
             if pairing != nil, problem != said { problem = said }
         } catch {
             if pairing != nil, problem != error.localizedDescription { problem = error.localizedDescription }

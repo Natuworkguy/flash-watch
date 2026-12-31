@@ -497,7 +497,7 @@ final class Flash: ObservableObject {
     var newChatModel: String {
         let saved = UserDefaults.standard.string(forKey: Prefs.newChatModel) ?? ""
         guard !saved.isEmpty, let offered = modelChoices, !offered.all.isEmpty else { return saved }
-        return offered.all.contains(saved) ? saved : ""
+        return offered.offers(saved) ? saved : ""
     }
 
     /// A new chat, with a spark when SPARK is one, and TEXT sent in it.

@@ -5,13 +5,19 @@ import Foundation
 
 /// One account of a service, as Flash says: providers that reach the same
 /// service (group) through different accounts, each with a short label for
-/// its badge. It is only shown. The model picked is always the provider's
-/// own @provider/model, so looking at another account never moves a chat.
+/// its badge. It is only shown. The model picked is always sent by the name
+/// Flash lists it with, which says its account when that isn't the default
+/// one, so looking at another account never moves a chat.
 struct ModelAccount: Hashable, Identifiable {
+    /// What stands before the slash in the names of its models.
     let provider: String
     let group: String
     let label: String
     let detail: String
+    /// Whether it is its service's default account; nil with none set.
+    var isDefault: Bool?
+    /// The provider it runs on, to make it the default by.
+    var route = ""
     var id: String { provider }
 }
 
@@ -55,8 +61,15 @@ struct ModelChoices: Equatable {
             let group = info["group"].string
             let label = info["label"].string
             guard !provider.isEmpty, !group.isEmpty, !label.isEmpty else { continue }
-            accounts[provider] = ModelAccount(provider: provider, group: group,
-                                              label: label, detail: info["detail"].string)
+            // A name that says no account is on the default one, whichever
+            // provider it was written with: both are the same account here.
+            let route = info["route"].string
+            let isDefault: Bool? = info["default"] == .flag(true) ? true
+                : info["default"] == .flag(false) ? false : nil
+            accounts[provider] = ModelAccount(
+                provider: isDefault == true && !route.isEmpty ? route : provider, group: group,
+                label: label, detail: info["detail"].string, isDefault: isDefault,
+                route: route.isEmpty ? provider : route)
         }
         for (model, note) in found["notes"].object where note["available"] == .flag(false) {
             let why = note["why"].string
@@ -67,6 +80,21 @@ struct ModelChoices: Equatable {
     func account(for model: String) -> ModelAccount? {
         let provider = ModelRoute.provider(model)
         return provider.isEmpty ? nil : accounts[provider]
+    }
+
+    /// Whether Flash still offers MODEL, or knows where it runs now: a name
+    /// from before there was a default account is that account's.
+    func offers(_ model: String) -> Bool {
+        all.contains(model) || account(for: model)?.isDefault == true
+    }
+
+    /// What to say when MODEL is on another account than its service's
+    /// default one: "" when it isn't, or there is no default.
+    func aside(_ model: String) -> String {
+        guard let account = account(for: model), account.isDefault == false,
+              let usual = accounts.values.first(where: { $0.group == account.group && $0.isDefault == true })
+        else { return "" }
+        return "On \(account.label), not your default, \(usual.label)."
     }
 
     /// MODEL as a picker shows it: an account's model by its own name, with
@@ -85,7 +113,8 @@ struct ModelChoices: Equatable {
     /// The menu to show: pinned models first, then each service with
     /// accounts (one account's models at a time), then each other provider,
     /// then the host's own. BROWSED is the account looked at in each group,
-    /// by group; with none, the account of SELECTED, the model in use.
+    /// by group; with none, the account of SELECTED, the model in use, or
+    /// the default one.
     func menu(selected: String, browsed: [String: String] = [:]) -> ModelMenu {
         var seen = Set<String>()
         let list = (all + (selected.isEmpty ? [] : [selected])).filter { seen.insert($0).inserted }
@@ -108,13 +137,15 @@ struct ModelChoices: Equatable {
                 }
             }
             let shown = inGroup.first { $0.provider == browsed[name] }
-                ?? inGroup.first { $0.provider == ModelRoute.provider(selected) }
+                ?? inGroup.first { $0.provider == using?.provider }
+                ?? inGroup.first { $0.isDefault == true }
                 ?? inGroup.first
             let models = rest.filter { account(for: $0)?.provider == shown?.provider }
             groups.append(ModelMenu.Group(
                 id: "account:" + name, name: name, title: "@" + name, accounts: inGroup,
                 shown: shown, models: models,
-                switching: using?.group == name && using?.provider != shown?.provider))
+                switching: using?.group == name && using?.provider != shown?.provider,
+                aside: using?.group == name ? aside(selected) : ""))
         }
 
         var providers: [String] = []
@@ -152,6 +183,8 @@ struct ModelMenu {
         let models: [String]
         /// The model in use is another account's of this group.
         let switching: Bool
+        /// Said when the model in use is not on the default account.
+        var aside = ""
     }
 
     let pinned: [String]

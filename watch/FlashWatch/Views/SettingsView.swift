@@ -29,7 +29,7 @@ struct SettingsView: View {
     /// The model picked for new chats is one Flash no longer offers.
     private var newChatGone: Bool {
         guard !newChatModel.isEmpty, let offered = flash.modelChoices, !offered.all.isEmpty else { return false }
-        return !offered.all.contains(newChatModel)
+        return !offered.offers(newChatModel)
     }
 
     var body: some View {

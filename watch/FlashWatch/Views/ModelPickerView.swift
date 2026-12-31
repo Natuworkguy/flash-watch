@@ -43,6 +43,12 @@ struct ModelPickerView: View {
                     ForEach(group.models, id: \.self) { model in
                         row(model, title: ModelRoute.name(model))
                     }
+                    if !group.aside.isEmpty {
+                        Text(group.aside)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .listRowBackground(Color.clear)
+                    }
                     if group.switching {
                         Text("Pick a model to switch to this account.")
                             .font(.caption2)
@@ -95,7 +101,8 @@ struct ModelPickerView: View {
                             .background(Capsule().fill(on ? Color.accentColor : Color.white.opacity(0.12)))
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(account.detail.isEmpty ? account.label : "\(account.label), \(account.detail)")
+                    .accessibilityLabel([account.label, account.detail, account.isDefault == true ? "default" : ""]
+                        .filter { !$0.isEmpty }.joined(separator: ", "))
                     .accessibilityAddTraits(on ? .isSelected : [])
                 }
             }

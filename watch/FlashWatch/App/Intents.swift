@@ -2,38 +2,9 @@ import AppIntents
 import Foundation
 
 // Flash's own actions, usable from anywhere on the watch: said out loud
-// to the watch ("Ask Flash", "Talk to Flash"), in the Shortcuts app, and
-// on an Ultra's Action button (Settings, Action Button, Shortcut).
-
-/// A question to Flash, and its reply, said out loud by the watch. A new
-/// chat on the computer holds both.
-struct AskFlashIntent: AppIntent {
-    static var title: LocalizedStringResource = "Ask Flash"
-    static var description = IntentDescription("Asks Flash on your computer, and says its reply.")
-
-    @Parameter(title: "Question", requestValueDialog: "What should I ask Flash?")
-    var question: String
-
-    @MainActor
-    func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
-        let flash = Flash()
-        guard flash.pairing != nil else {
-            return .result(value: "", dialog: "Open Flash on the watch and pair it with your computer first.")
-        }
-        do {
-            let id = try await flash.startChat(question)
-            let reply = try await flash.reply(in: id, within: .seconds(25))
-            guard let reply else {
-                return .result(value: "",
-                               dialog: "Flash is still working on it. The watch taps you when it answers.")
-            }
-            let said = Speaker.speakable(reply)
-            return .result(value: said, dialog: IntentDialog(stringLiteral: said))
-        } catch {
-            return .result(value: "", dialog: IntentDialog(stringLiteral: error.localizedDescription))
-        }
-    }
-}
+// to Siri ("Ask Flash", "Is Flash done"), in the Shortcuts app, and on an
+// Ultra's Action button (Settings, Action Button, Shortcut). Those the
+// iPhone and the Mac have too are in Siri/SiriActions.swift.
 
 /// Flash opens, already listening: say it, and it starts a chat.
 struct TalkToFlashIntent: AppIntent {
@@ -72,17 +43,35 @@ struct FlashPlayPauseIntent: AppIntent {
     }
 }
 
-/// What the watch knows to listen for, with nothing to set up.
+/// What Siri knows to listen for, with nothing to set up.
 struct FlashShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: AskFlashIntent(),
-                    phrases: ["Ask \(.applicationName)", "Ask \(.applicationName) something"],
+                    phrases: ["Ask \(.applicationName)", "Ask \(.applicationName) something",
+                              "Tell \(.applicationName) something", "Have \(.applicationName) do something"],
                     shortTitle: "Ask Flash", systemImageName: "bubble.left.and.text.bubble.right")
         AppShortcut(intent: TalkToFlashIntent(),
-                    phrases: ["Talk to \(.applicationName)", "Open \(.applicationName) listening"],
+                    phrases: ["Talk to \(.applicationName)", "Talk with \(.applicationName)",
+                              "Open \(.applicationName) listening"],
                     shortTitle: "Talk to Flash", systemImageName: "waveform")
-        AppShortcut(intent: FlashPlayPauseIntent(),
-                    phrases: ["Pause \(.applicationName) music", "Play \(.applicationName) music"],
+        AppShortcut(intent: CheckFlashIntent(),
+                    phrases: ["Is \(.applicationName) done", "What is \(.applicationName) doing",
+                              "Check on \(.applicationName)"],
+                    shortTitle: "Is it done?", systemImageName: "checkmark.circle")
+        AppShortcut(intent: StopFlashIntent(),
+                    phrases: ["Stop \(.applicationName)"],
+                    shortTitle: "Stop Flash", systemImageName: "stop.circle")
+        AppShortcut(intent: TellSparkIntent(),
+                    phrases: ["Tell \(\.$spark) in \(.applicationName)", "Message \(\.$spark) in \(.applicationName)"],
+                    shortTitle: "Tell a spark", systemImageName: "sparkle")
+        AppShortcut(intent: GetBriefingIntent(),
+                    phrases: ["Get my \(.applicationName) briefing", "What's new in \(.applicationName)"],
+                    shortTitle: "Briefing", systemImageName: "newspaper")
+        AppShortcut(intent: RunFlowIntent(),
+                    phrases: ["Run \(\.$flow) in \(.applicationName)"],
+                    shortTitle: "Run a flow", systemImageName: "arrow.triangle.branch")
+        AppShortcut(intent: FlashMusicIntent(),
+                    phrases: ["\(\.$action) \(.applicationName) music"],
                     shortTitle: "Play or pause", systemImageName: "playpause.fill")
     }
 }

@@ -6,16 +6,14 @@ concurrency:
   group: siri-try
   cancel-in-progress: true
 jobs:
-  build:
+  look:
     runs-on: xcode-27
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-      - name: Build
-        run: |
-          export DEVELOPER_DIR=/Applications/Xcode_27.3.app/Contents/Developer
-          xcodebuild -version
-          scripts/watch.sh || true
-          app=watch/build/Build/Products/Debug-watchsimulator/Flash.app
-          ls $app $app/Metadata.appintents
-          python3 -c "import json;d=json.load(open('$app/Metadata.appintents/extract.actionsdata'));print(sorted(d['actions']));print(json.dumps(d.get('autoShortcuts'))[:3000])"
+      - name: The phone, Xcode 27.3
+        run: DEVELOPER_DIR=/Applications/Xcode_27.3.app/Contents/Developer bash tests/siri/phone.sh
+      - name: Flash.app with Siri, Xcode 27.3
+        run: DEVELOPER_DIR=/Applications/Xcode_27.3.app/Contents/Developer bash tests/siri/app.sh
+      - name: The phone, Xcode 27.1
+        run: rm -rf tests/siri/phone/build; DEVELOPER_DIR=/Applications/Xcode_27.1.app/Contents/Developer bash tests/siri/phone.sh

@@ -23,6 +23,11 @@ struct FlashWatchApp: App {
         ])
         UNUserNotificationCenter.current().delegate = NoteDelegate.shared
         Notes.register()
+        Task { @MainActor in
+            Siri.app = WatchSiri.shared
+            // The names of sparks and flows, for Siri to know by ear.
+            FlashShortcuts.updateAppShortcutParameters()
+        }
     }
 
     var body: some Scene {

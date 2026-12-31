@@ -40,11 +40,14 @@ your own computer. Nothing goes anywhere else.
 - **Hands-free calls.** On a call with a spark, the mic opens by itself
   when it's your turn, and what you say goes once you stop. Double tap
   your fingers to answer a call.
-- **Ask Flash out loud.** Say "Ask Flash" or "Talk to Flash" to the
-  watch, with nothing to set up. In the Shortcuts app: Ask Flash (its
-  reply is said back), Talk to Flash, and Play or
-  Pause Flash's Music. On an Ultra, any of them can go on the Action
-  button: Settings, Action Button, Shortcut.
+- **Siri asks Flash.** Say "Hey Siri, ask Flash", then what you want,
+  with nothing to set up. Siri says the reply back; ask again within five
+  minutes and it goes on in the same chat. When Flash needs a yes or no
+  on the way, Siri asks you for it. Also "Is Flash done", "Stop Flash",
+  "Get my Flash briefing", "Tell Scout in Flash" (one of your sparks),
+  "Pause Flash music" and "Talk to Flash". All of them are in the
+  Shortcuts app, and any can go on an Ultra's Action button: Settings,
+  Action Button, Shortcut.
 - **Answer from the notification.** A reply's notification has Reply,
   by voice or Scribble, and a question's has Allow and Deny, with no
   need to open the app.

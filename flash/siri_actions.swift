@@ -460,8 +460,9 @@ struct StopFlashIntent: AppIntent {
             }
         }
         guard let which else {
-            return .result(dialog: works.isEmpty ? "Flash isn't working on anything."
-                           : "Flash is working on \(CheckFlashIntent.list(works)). Say which one to stop.")
+            let said = works.isEmpty ? "Flash isn't working on anything."
+                : "Flash is working on \(CheckFlashIntent.list(works)). Say which one to stop."
+            return .result(dialog: IntentDialog(stringLiteral: said))
         }
         try await flash.siriStop(which.id)
         return .result(dialog: "Stopped \(which.title).")
@@ -583,6 +584,6 @@ struct FlashMusicIntent: AppIntent {
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let now = try await Siri.flash().siriMusic(action.rawValue)
         if now.isEmpty { return .result(dialog: "Nothing is playing on your computer.") }
-        return .result(dialog: action == .pause ? "Paused." : "Playing \(now).")
+        return .result(dialog: IntentDialog(stringLiteral: action == .pause ? "Paused." : "Playing \(now)."))
     }
 }

@@ -78,6 +78,30 @@ struct PlayerView: View {
         Group {
             if let now = flash.playing {
                 player(now)
+            } else if flash.playerShows == "off" {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("The player is off.")
+                        .font(.footnote)
+                    Text("Music still plays. Ask Flash to pause or stop it.")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                    Button("Turn it on") {
+                        Task {
+                            do {
+                                try await flash.showPlayer()
+                                problem = nil
+                            } catch { problem = error.localizedDescription }
+                        }
+                    }
+                    if let problem {
+                        Text(problem)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 6)
             } else {
                 VStack(alignment: .leading, spacing: 8) {
                     Image(systemName: "music.note")

@@ -55,7 +55,8 @@ your own computer. Nothing goes anywhere else.
   player, or a music app on a Mac), it shows on the first screen. Open
   it for play and pause, the song before and after, and the volume on
   the Digital Crown, with a tick on your wrist for each step. A double
-  tap of your fingers plays or pauses.
+  tap of your fingers plays or pauses. With the player turned off in
+  Flash's settings it stays away, and Siri still pauses what Flash plays.
 - **Chats.** Start a new chat by speaking, pick up any earlier one, and
   read the whole conversation, with Flash's steps folded into a line.
   New chat first asks, as rows of circles, which project it works in,

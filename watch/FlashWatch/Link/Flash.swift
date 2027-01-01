@@ -29,6 +29,12 @@ final class Flash: ObservableObject {
     @Published private(set) var clockHeard = false
     /// What plays on the computer now, if anything.
     @Published private(set) var playing: NowPlaying?
+    /// What Flash lets a player show: "all", "own" (only what it plays
+    /// itself) or "off".
+    @Published private(set) var playerShows = "all"
+    /// Whether Flash itself plays something, shown or not: "playing",
+    /// "paused" or "".
+    private(set) var ownMusic = ""
     /// Why the last refresh failed, while it keeps failing.
     @Published var problem: String?
     /// Said on the pairing screen when the computer signed this watch out.
@@ -746,17 +752,27 @@ final class Flash: ObservableObject {
     /// What Flash plays itself, or a music app on the computer plays.
     func refreshPlaying() async {
         guard let answer = try? await run({ try await $0.command("music-now") }) else { return }
+        take(playing: answer)
+    }
+
+    /// Shows the player again, every song in it.
+    func showPlayer() async throws {
+        take(playing: try await run { try await $0.command("player-shows", arg: "all") })
+    }
+
+    private func take(playing answer: JSON) {
         let now = NowPlaying(answer["now"])
         if now != playing { playing = now }
+        let shows = answer["shows"].string.isEmpty ? "all" : answer["shows"].string
+        if shows != playerShows { playerShows = shows }
+        ownMusic = answer["own_state"].string
     }
 
     /// pause, resume, previous, next, seek or volume (VALUE, 0 to 100).
     func musicDo(_ action: String, value: Double? = nil) async throws {
         var extra: [String: Any] = [:]
         if let value { extra["value"] = value }
-        let answer = try await run { try await $0.command("music-player", arg: action, extra) }
-        let now = NowPlaying(answer["now"])
-        if now != playing { playing = now }
+        take(playing: try await run { try await $0.command("music-player", arg: action, extra) })
     }
 
     // Voice ----------------------------------------------------------

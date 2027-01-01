@@ -31,12 +31,14 @@ struct FlashPlayPauseIntent: AppIntent {
             return .result(dialog: "Open Flash on the watch and pair it with your computer first.")
         }
         await flash.refreshPlaying()
-        guard let now = flash.playing else {
+        // Flash's own music answers too while the player is off.
+        guard flash.playing != nil || !flash.ownMusic.isEmpty else {
             return .result(dialog: "Nothing is playing on your computer.")
         }
+        let paused = flash.playing?.paused ?? (flash.ownMusic == "paused")
         do {
-            try await flash.musicDo(now.paused ? "resume" : "pause")
-            return .result(dialog: IntentDialog(stringLiteral: now.paused ? "Playing." : "Paused."))
+            try await flash.musicDo(paused ? "resume" : "pause")
+            return .result(dialog: IntentDialog(stringLiteral: paused ? "Playing." : "Paused."))
         } catch {
             return .result(dialog: IntentDialog(stringLiteral: error.localizedDescription))
         }

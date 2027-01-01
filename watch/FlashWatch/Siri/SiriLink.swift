@@ -106,9 +106,9 @@ final class WatchSiri: SiriFlash {
 
     func siriMusic(_ action: String) async throws -> String {
         await flash.refreshPlaying()
-        guard flash.playing != nil else { return "" }
+        guard flash.playing != nil || !flash.ownMusic.isEmpty else { return "" }
         try await flash.musicDo(action == "play" ? "resume" : action)
-        return flash.playing?.title ?? "the next one"
+        return flash.playing?.title ?? (action == "play" ? "it again" : "the next one")
     }
 }
 

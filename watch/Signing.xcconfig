@@ -10,4 +10,10 @@
 // Without it, Xcode asks you to pick a team in Signing & Capabilities.
 
 FLASH_BUNDLE_ID = com.natuworkguy.flash
+
+// Where the build goes: a folder whose name ends in .noindex, which Spotlight
+// leaves alone. In the usual one, Spotlight lists this app beside the Mac app
+// of the same name within a minute, and a Mac can't open this one.
+CONFIGURATION_BUILD_DIR = $(BUILD_DIR).noindex/$(CONFIGURATION)$(EFFECTIVE_PLATFORM_NAME)
+
 #include? "Local.xcconfig"

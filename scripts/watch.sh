@@ -69,6 +69,10 @@ fi
 say "Making the Xcode project"
 xcodegen generate --quiet
 
+# Builds made before they went to Products.noindex (Signing.xcconfig): still
+# in Spotlight, as apps this Mac can't open.
+rm -rf "$built/Build/Products"
+
 build() {
     xcodebuild build \
         -project FlashWatch.xcodeproj \
@@ -133,7 +137,7 @@ print(watches[-1][1]["udid"])
 ')"
     say "Building for the simulator"
     build -destination "id=$udid" CODE_SIGNING_ALLOWED=NO
-    app="$built/Build/Products/Debug-watchsimulator/Flash.app"
+    app="$built/Build/Products.noindex/Debug-watchsimulator/Flash.app"
     say "Starting the simulator"
     xcrun simctl boot "$udid" 2>/dev/null || true
     open_simulator "$udid"
@@ -161,7 +165,7 @@ for d in {watches[0]["udid"]: watches[0], watches[-1]["udid"]: watches[-1]}.valu
     first="$(echo "$picks" | head -n 1 | cut -d' ' -f1)"
     say "Building for the simulator"
     build -destination "id=$first" CODE_SIGNING_ALLOWED=NO
-    app="$built/Build/Products/Debug-watchsimulator/Flash.app"
+    app="$built/Build/Products.noindex/Debug-watchsimulator/Flash.app"
     shots="$built/screens"
     mkdir -p "$shots"
     while read -r udid mm; do
@@ -219,7 +223,7 @@ PY
     ) || exit 1
     say "Building for your watch"
     build -destination "id=$udid" -allowProvisioningUpdates
-    app="$built/Build/Products/Debug-watchos/Flash.app"
+    app="$built/Build/Products.noindex/Debug-watchos/Flash.app"
     say "Installing (the first time can take a few minutes)"
     xcrun devicectl device install app --device "$device" "$app"
     xcrun devicectl device process launch --device "$device" "$(bundle_id "$app")" >/dev/null || true
